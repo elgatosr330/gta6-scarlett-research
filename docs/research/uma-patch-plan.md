@@ -1,0 +1,126 @@
+# UMA → discrete-GPU patch plan (game_scarlett_master.exe v1.0.2.1)
+
+Status: **in progress** — call-site inventory pending from the Ghidra 12.1.4
+analysis of `game_scarlett_master.exe` (see [xmem-call-sites.md](xmem-call-sites.md)
+once it lands). This document is the *patch track* companion to
+[pc-port-landscape.md](pc-port-landscape.md): that doc explains why unified
+memory breaks on discrete-RAM/GPU PCs and what other projects built; this one
+is about **editing the game itself** so those paths stop costing us frames.
+
+## 0. Goal, in one paragraph
+
+Other porting efforts (VIctory-xmem, mandy/Leonida-Continued, OpenEra) get the
+game *running* on PC by shimming `xmem.dll` / D3D12.X from outside — and they
+top out around 10–45 fps depending on hardware. The remaining gap is that the
+**game's own code** still makes unified-memory assumptions at every call site:
+it migrates pages it doesn't need to, allocates with console-only flags, and
+drives a virtual-memory configuration that presumes one address space. This
+plan patches those call sites in place — keeping what the community proved
+works (residency paging, zero-copy mapping) as the *runtime* layer, while
+removing the per-frame overheads only an in-binary patch can remove.
+
+## 1. What the other projects did (and where they stop)
+
+| Project | Approach | Proven result | Where it stops for us |
+|---|---|---|---|
+| [VIctory-xmem](https://github.com/lobomfz/VIctory-xmem) | Patched RADV maps title memory straight into the GPU (zero-copy); residency paging with 400 ms / 32 MiB passes, adaptive budgeting, VRAM-pressure texture draining; `VICTORY_CARD_PULL` CPU-reads card memory at ~100 MB/s | **~44 fps @1080p** on Ryzen 9 5950X + RX 9070 XT (Series X profile, RT off) — the best public number we have | The game binary is unmodified: every `XMemTransferMemory` / residency decision the *game* makes still executes. Paging parameters are external knobs, not per-call-site policy. |
+| [mandy](https://github.com/ProjectLeonida/mandy) ("Leonida Continued") | Full shader translation (26,503 shaders), D3D12.X→Vulkan path, runs the leaked build on Linux | Bootable game with translated shaders; wave64 cross-half ops are an approximation gap | Same shim boundary: memory behavior is emulated, not optimized per call site. |
+| OpenEra / victory-memory-stack / cool_fox | D3D12.X→D3D12 arena layer; on-demand mip allocation + texture-block draining for 4–8 GB cards | Makes modest cards viable | Again external to the binary. |
+
+**Our delta:** in-place patches to `game_scarlett_master.exe` that (a) remove
+redundant/defensive UMA traffic the game itself generates, (b) retarget
+allocation flags and VM configuration for a two-address-space machine, and
+(c) expose per-call-site policy hooks so the runtime layer (our xmem
+replacement, modeled on VIctory-xmem's paging engine) can make *informed*
+residency decisions instead of guessing from page-touch heuristics alone.
+
+## 2. Patch pipeline (how a patch gets from analysis to binary)
+
+```
+Ghidra project (ghidra_projects/scarlett, Ghidra 12.1.4 + JDK 21)
+   │  analyzeHeadless import → auto-analysis → postScript extraction
+   ▼
+xmem_callsites.json  (call sites + disassembly windows, machine-readable)
+   │  human review: classify each site, decide the patch
+   ▼
+patches/*.json       (declarative: rva + bytes + expect + note)
+   │  tools/apply_patches.py --check   (verify against expected current bytes)
+   ▼
+patched exe          (sha256-verified input; only listed bytes change)
+```
+
+Rules for this repo:
+
+1. **Every patch carries an `expect` field** — the exact bytes it must find at
+   its RVA in v1.0.2.1. If a future build differs, the tool refuses to apply
+   rather than mispatching. No silent "close enough".
+2. **Patches are addressed by RVA**, not file offset; `apply_patches.py` maps
+   through section headers and reports both.
+3. **One patch = one decision.** Each entry's `note` must cite the call site
+   (address + caller function) from [xmem-call-sites.md](xmem-call-sites.md)
+   and the reason in plain English. A reviewer who has never seen Ghidra must
+   be able to audit a patch list end-to-end.
+4. **No key material, no game content** — same norm as the rest of the repo;
+   patches reference offsets only.
+5. Patches are applied to *the user's own copy* of the exe (BYO-dump, like
+   every project in this space). We ship patch lists + tooling, not binaries.
+
+`tools/apply_patches.py` is verified: no-op round-trips hash-identical,
+mismatched `expect` aborts with no output written, and a test flip changed
+exactly one byte at the expected file offset.
+
+## 3. Patch categories (to be filled per call site)
+
+### 3.1 Allocation-flag retargeting (`XMemAlloc*`, `XMemVirtualAlloc`)
+
+Console xmem flags encode UMA assumptions (e.g., "GPU may access", page
+granularity, zeroing). On a discrete machine the *right* backing store depends
+on who touches the buffer — which only the call site knows. Plan: classify
+every allocation by its surrounding context (streamed texture? CPU sim data?
+BVH build scratch?) and patch flags so the runtime layer can place each
+allocation in the correct arena without a second migration pass.
+
+### 3.2 Transfer/migration traffic (`XMemTransferMemory`, `XMemMapPhysicalPages*`)
+
+These are the per-frame copy engines on a discrete port. Plan: identify which
+transfers are *defensive* (game re-asserting residency it already has) versus
+*functional*, and patch out or gate the defensive ones behind our runtime's
+residency state. This is the most likely source of the 10–15 fps wall on
+naive ports: the game paying migration cost for pages that never moved.
+
+### 3.3 VM configuration (`D3D12ConfigureVirtualMemoryX`)
+
+Single call site expected (device init). Plan: patch its arguments to a
+discrete-GPU-appropriate configuration *or* redirect it into our runtime's
+configuration, so the rest of the game's assumptions about address-space
+layout match what we actually provide.
+
+### 3.4 APU paths (`xapu.dll`)
+
+Xbox Series X has an auxiliary processing unit; on PC these calls must be
+emulated or stubbed by whatever hosts the exe. Plan: determine whether the
+game *requires* results from `XApuEnqueueCommand`/`XApuDequeueResult` on hot
+paths (if so, that's a CPU-side rebuild target) or only uses them opportunistically
+(if so, patch to no-op fast paths).
+
+### 3.5 Raytracing BVH builder (`XboxBvhBuilder.dll`)
+
+Console-specific batched-build API with XBOX_* descriptors. Plan: document the
+call pattern; if RT is off by default on PC ports (as in VIctory-xmem's best
+result), these sites are low priority — but the *rehydrate* path matters for
+streaming worlds and may be patchable to a cheaper rebuild cadence.
+
+## 4. Measurement contract
+
+A patch set is not "done" when it applies; it's done when measured. We adopt
+the maintainers' metrics (pc-port-landscape.md §5 Phase 3): rendered fps at a
+fixed save/spot, GPU busy % of frame, submission-thread ms, VRAM high-water
+mark, page-migration MB/s — before/after each patch category, on the same
+machine and profile as VIctory-xmem's published numbers so results are
+comparable.
+
+## 5. Open items
+
+- [ ] Call-site inventory + classification (Ghidra analysis running; output: `xmem_callsites.json` → [xmem-call-sites.md](xmem-call-sites.md))
+- [ ] First patch candidate list with `expect` bytes
+- [ ] Runtime-layer interface our patches assume (arena placement API, residency state queries) — must match what we actually build in Phase 1 of pc-port-landscape.md §5
