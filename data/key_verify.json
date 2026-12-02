@@ -1,0 +1,178 @@
+[
+ {
+  "idx": 0,
+  "off": "0x66e4940",
+  "magic": "4E3B9B8E",
+  "doc": "8E9B3B4E",
+  "match_doc": false,
+  "sboxes_ok": true
+ },
+ {
+  "idx": 1,
+  "off": "0x66e5a60",
+  "magic": "4131537E",
+  "doc": "7E533141",
+  "match_doc": false,
+  "sboxes_ok": true
+ },
+ {
+  "idx": 2,
+  "off": "0x66e6b60",
+  "magic": "4E3B9B8E",
+  "doc": "8E9B3B4E",
+  "match_doc": false,
+  "sboxes_ok": true
+ },
+ {
+  "idx": 3,
+  "off": "0x66e7c60",
+  "magic": "4E3B9B8E",
+  "doc": "8E9B3B4E",
+  "match_doc": false,
+  "sboxes_ok": true
+ },
+ {
+  "idx": 4,
+  "off": "0x66e8d60",
+  "magic": "4E3B9B8E",
+  "doc": "8E9B3B4E",
+  "match_doc": false,
+  "sboxes_ok": true
+ },
+ {
+  "idx": 5,
+  "off": "0x66e9e60",
+  "magic": "4E3B9B8E",
+  "doc": "8E9B3B4E",
+  "match_doc": false,
+  "sboxes_ok": true
+ },
+ {
+  "idx": 6,
+  "off": "0x66eaf60",
+  "magic": "4E3B9B8E",
+  "doc": "8E9B3B4E",
+  "match_doc": false,
+  "sboxes_ok": true
+ },
+ {
+  "idx": 7,
+  "off": "0x66ec060",
+  "magic": "4E3B9B8E",
+  "doc": "8E9B3B4E",
+  "match_doc": false,
+  "sboxes_ok": true
+ },
+ {
+  "idx": 8,
+  "off": "0x66ed160",
+  "magic": "4E3B9B8E",
+  "doc": "8E9B3B4E",
+  "match_doc": false,
+  "sboxes_ok": true
+ },
+ {
+  "idx": 9,
+  "off": "0x66ee260",
+  "magic": "4E3B9B8E",
+  "doc": "8E9B3B4E",
+  "match_doc": false,
+  "sboxes_ok": true
+ },
+ {
+  "idx": 10,
+  "off": "0x66ef360",
+  "magic": "2718CE5D",
+  "doc": "5DCE1827",
+  "match_doc": false,
+  "sboxes_ok": true
+ },
+ {
+  "idx": 11,
+  "off": "0x66f0460",
+  "magic": "2718CE5D",
+  "doc": "5DCE1827",
+  "match_doc": false,
+  "sboxes_ok": true
+ },
+ {
+  "idx": 12,
+  "off": "0x66f1560",
+  "magic": "2718CE5D",
+  "doc": "5DCE1827",
+  "match_doc": false,
+  "sboxes_ok": true
+ },
+ {
+  "idx": 13,
+  "off": "0x66f2660",
+  "magic": "2718CE5D",
+  "doc": "5DCE1827",
+  "match_doc": false,
+  "sboxes_ok": true
+ },
+ {
+  "idx": 14,
+  "off": "0x66f3760",
+  "magic": "2718CE5D",
+  "doc": "5DCE1827",
+  "match_doc": false,
+  "sboxes_ok": true
+ },
+ {
+  "idx": 15,
+  "off": "0x66f4860",
+  "magic": "2718CE5D",
+  "doc": "5DCE1827",
+  "match_doc": false,
+  "sboxes_ok": true
+ },
+ {
+  "idx": 16,
+  "off": "0x66f5960",
+  "magic": "2718CE5D",
+  "doc": "5DCE1827",
+  "match_doc": false,
+  "sboxes_ok": true
+ },
+ {
+  "idx": 17,
+  "off": "0x66f6a60",
+  "magic": "2718CE5D",
+  "doc": "5DCE1827",
+  "match_doc": false,
+  "sboxes_ok": true
+ },
+ {
+  "idx": 18,
+  "off": "0x66f7b60",
+  "magic": "5E864F50",
+  "doc": "504F865E",
+  "match_doc": false,
+  "sboxes_ok": true
+ },
+ {
+  "idx": 19,
+  "off": "0x66f8c60",
+  "magic": "6F24AB44",
+  "doc": "44AB246F",
+  "match_doc": false,
+  "sboxes_ok": true
+ },
+ {
+  "idx": 20,
+  "off": "0x66f9d60",
+  "magic": "3FF44BFB",
+  "doc": "FB4BF43F",
+  "match_doc": false,
+  "sboxes_ok": true
+ },
+ {
+  "idx": 21,
+  "off": "0x66fae60",
+  "magic": "57AA38AA",
+  "doc": "AA38AA57",
+  "match_doc": false,
+  "sboxes_ok": true
+ }
+]

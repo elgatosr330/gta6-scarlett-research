@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Game content — NEVER commit any of this (see CONTRIBUTING.md)
+*.rpf
+*.xvd
+*.exe
+*.dll
+tables.bin
+keys.bin
+gta6_dict.txt
+ArchiveItems.txt
+h64_dict.json
+
+# Big regenerable artifacts (regeneration documented in data/README.md)
+catalog_*.json
+*_entries.json
+!data/*_entries.json
+
+# Tooling / local state
+forge9
+local/
+*.log
+.DS_Store
