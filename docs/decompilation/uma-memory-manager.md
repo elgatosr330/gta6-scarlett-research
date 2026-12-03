@@ -122,13 +122,35 @@ The arena's global state lives at `DAT_1475df1xx`. No per-frame activity.
 | `FUN_142473090` (teardown) | 3: `FUN_142481c30`, `FUN_14248b570`, + anon site `0x142472460` | shutdown/reload paths |
 | `FUN_142474660` (page map) | 1: `FUN_142473e20` | — |
 
-## Patch Candidates (ranked)
+## Patch Status (vs. current 23-patch set in `patches/all-combined.json`)
+
+| Candidate | Status |
+|---|---|
+| **P1** — NOP the 16 MB DMA (`CALL XMemTransferMemory` @ RVA `0x221608e` → `MOV EAX,1`) | **ALREADY APPLIED** (patch #5 in all-combined; see `patches/002-nop-xmem-transfer-memory.json`). The working prototype runs with it. |
+| GPU-reachable bit (`0x20000000`) dropped from the 5 arena segments + ~18 other XMemVirtualAlloc sites | **ALREADY APPLIED** (patches #0–4, #6–22). |
+
+## Steady-State Conclusion (the key finding)
+
+With P1 and all flag-stripping patches **already in effect**, the game still spends
+~2 GB/frame in leonida's shadow-compare path (measured: 368 ranges, ~216 ms in
+lists' steps — see `docs/research/perf-optimization-plan.md`). Combined with this
+decompilation showing **every XMem arena is built once at startup and never
+touched per-frame**, the conclusion is:
+
+> **The game's XMem/UMA layer is not the per-frame hot path.** The steady-state
+> shadow-compare cost is driven by leonida's D3D12 buffer write-tracking (render
+> targets, G-buffer, UAVs), not by unified-memory arena emulation. Further
+> game-binary patching of XMem paths has diminishing returns; the next attack
+> surface is **leonida-side** (write-tracking granularity, shadow-copy offload —
+> `LEONIDA_SHADOW_GPU=1` in launch v6 — and D3D12 resource tracking knobs).
+
+Remaining game-side candidates (lower priority):
 
 | # | Target | Change | Expected gain | Risk |
 |---|---|---|---|---|
-| **P1** | `FUN_142215fd0` @ `0x142215fd0` | Stub to `mov eax, 1; ret` (skip 16 MB DMA + working-set flushes) | Removes redundant 16 MB copies + forced state syncs on every trigger (6 call sites across subsystems) | Low — data already coherent in leonida's single backing store; verify with gameplay test |
-| P2 | `FUN_142216940` page-alloc loop caller @ `0x14004c0xx` | Investigate batching of per-page maps | Reduces XMem map-call frequency during streaming growth | Medium — needs caller analysis first |
-| P3 | Dual-heap pool size (`FUN_141e6c110`) | Shrink via leonida knob or patch the size args at `0x145c4cecd` | Cuts shadow-compare surface proportionally | Medium — too small breaks streaming; measure first |
+| P2 | `FUN_14004c030` (tight loop calling single-page alloc `FUN_142216940`) | Investigate batching of per-64 KB page maps during streaming growth | Reduces XMem map-call frequency at runtime | Medium — needs caller analysis first |
+| P3 | Dual-heap pool (`FUN_141e6c110`, called from `FUN_145c4ceb0`) | Shrink pool size args → cuts dual-view tracking surface proportionally | Linear in pool size | Medium — too small breaks streaming; measure first |
+| P4 | `XMemMapPhysicalPagesScatter` callers (2 sites, not yet decompiled) | Map + assess scatter-map usage pattern | Unknown until analyzed | Low |
 
 ## Method Notes (Ghidra 12 headless gotchas)
 
