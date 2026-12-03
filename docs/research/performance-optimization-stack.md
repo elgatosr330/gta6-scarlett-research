@@ -37,7 +37,7 @@ On PC via leonida (without optimization):
 
 Every frame: textures, vertex buffers, index buffers, and per-frame constants must cross PCIe. At 1080p with full texture streaming, this is **150-200 MB/frame** of PCIe traffic.
 
-## Optimization Stack (v7 — 14 Active Optimizations)
+## Optimization Stack (v9 — 17 Active Optimizations)
 
 ### Layer 1: Leonida Runtime (Environment Variables)
 
@@ -57,6 +57,9 @@ Every frame: textures, vertex buffers, index buffers, and per-frame constants mu
 | 12 | `LEONIDA_SKIP_PIPELINES` | 1034 hashes | Ray tracing off (CS_RaytracingResolve + traced shadows) | 60-91 ms/frame |
 | 13 | `LEONIDA_RENDER_SCALE` | 0.5 | Half-resolution rendering (default in play-linux.sh) | Reduces fill rate pressure |
 | 14 | `LEONIDA_CARD_BUFFERS_MIN_MB` | 1 | Even 1 MB buffers get GPU-side compare (default) | Avoids CPU re-read for small buffers |
+| 15 | `LEONIDA_TEXTURE_NO_WAIT` | 1 | Don't block texture reads on runtime remapping | **Eliminates 300ms-3.7s frame stalls** |
+| 16 | `LEONIDA_JOIN_COPIES` | 1 | Merge consecutive buffer copies into one kernel call | ~19 ms/frame (14K→fewer calls) |
+| 17 | `LEONIDA_WIDE_MERGE` | 1 | 8-thread parallel buffer comparison/merge | Speeds up CPU-side landing |
 
 ### Layer 2: Binary Patches (Applied to game_scarlett.exe)
 
