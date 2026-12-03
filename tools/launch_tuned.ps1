@@ -28,7 +28,12 @@ param(
 
     # series-x (single-plane present; the one that works on NVIDIA Vulkan) or series-s.
     [ValidateSet("series-x", "series-s")]
-    [string]$Console = "series-x"
+    [string]$Console = "series-x",
+
+    # A/B variant: v10 is the baseline set; each other value adds exactly ONE switch
+    # (mirrors the Linux wrappers tools/v11a_port_journal.sh etc.). One variable per run.
+    [ValidateSet("v10", "v11a", "v11b", "v12a")]
+    [string]$Variant = "v10"
 )
 
 $ErrorActionPreference = "Stop"
@@ -109,8 +114,15 @@ $env:LEONIDA_STORE_BESIDE          = "1"
 $env:LEONIDA_PORT_GUARD      = "1"                     # port #6
 $env:LEONIDA_PORT_DESCRIPTORS = "1"                    # port #2
 $env:LEONIDA_PUBLISH_ASKED   = "1"                     # port #8 (OUR patch): kernel asks publish clean blocks
-# NOT enabled (measured verdicts, see launch_tuned.sh): PORT_CONSTANTS (290 ms/frame on NVIDIA),
-# PORT_JOURNAL (v11 candidate after the Port #8 A/B), PORT_CBV (unmeasured).
+# NOT enabled by default (measured verdicts, see launch_tuned.sh):
+# PORT_CONSTANTS (290 ms/frame regression on NVIDIA — never enable).
+
+# --- A/B variants: exactly one extra switch each (single-variable protocol) -------
+switch ($Variant) {
+    "v11a" { $env:LEONIDA_PORT_JOURNAL = "1" }   # port #7; upstream re-measured -1.4 ms/frame 2026-12-02
+    "v11b" { $env:LEONIDA_WIDE_HALF     = "1" }  # double ask-helper threads (fallback if watches barely move)
+    "v12a" { $env:LEONIDA_PORT_CBV      = "1" }  # port #5; in-place CBVs; only port never measured on NVIDIA
+}
 
 $env:LEONIDA_CARD_AWAKE          = "0"
 $env:LEONIDA_PLACED_TITLE        = "1"
@@ -144,12 +156,13 @@ if (Test-Path $rtHashes) {
 }
 
 # --- Launch --------------------------------------------------------------------
-Write-Host "=== Tuned Launch v10 (native Windows, $Console) ==="
+Write-Host "=== Tuned Launch $Variant (native Windows, $Console) ==="
 Write-Host "leonida : $(Join-Path $LeonidaDir 'leonida.exe')"
 Write-Host "game    : $GameExe"
 Write-Host "RT off  : $([bool]$env:LEONIDA_SKIP_PIPELINES)"
 
-$log = Join-Path $PSScriptRoot "game_run_tuned.log"
+# Per-variant log so A/B runs never overwrite each other.
+$log = Join-Path $PSScriptRoot "game_run_$Variant.log"
 & (Join-Path $LeonidaDir "leonida.exe") run $GameExe --execute --console $Console *>&1 |
     Tee-Object -FilePath $log
 Write-Host "Log: $log"

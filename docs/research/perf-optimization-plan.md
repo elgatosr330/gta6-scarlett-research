@@ -319,13 +319,28 @@ a new binary would confound it. Findings from scanning the delta:
 5. Other delta items of note: FSR4 series-s context fix (#3022), Series X 2160p startup preset,
    VRAM-size decode fix (`qwMemorySize` decoded not cast), compiler-guard switch + regenerated
    `d3d12/docs/switches.md` (now the authoritative switch list; CI fails when stale).
+6. **Rebase risk = LOW / mechanical (verified 2026-12-03 by hunk-location diff, f37c4a8 →
+   origin/main `fba6f09ce`).** Our four local changes vs upstream's delta in the same files:
+   - watch.rs: ours @1370/1578 (Port #8); upstream 8+/4- all @4264+ (test modules) → no overlap.
+   - host.rs: ours @11122–12719 (instrumentation + SPLIT_NAMES); upstream 150+/21- all ≤10409
+     → no overlap.
+   - pipeline/library.rs: zero upstream changes in the delta.
+   Post-A/B rebase is a small manual merge, not a re-port. `git fetch origin main` done;
+   base/upstream hashes recorded here for the operation.
+7. **`LEONIDA_PORT_CBV=1` (port #5) confirmed present in our base** (`port_cbv.rs:5`, off by
+   default). The only renderer port never measured on NVIDIA; AMD fork claims −4.7 ms (~22k
+   fills). Independent of the watch/ask path → testable at any queue position. **v12a candidate;
+   wrapper ready** (`tools/v12a_port_cbv.sh`, and `-Variant v12a` in `launch_tuned.ps1`).
 
 **v11 stack proposal (after A/B interpretation, one variable at a time):** PORT_JOURNAL=1 →
 WIDE_HALF=1 (only if watches barely moved). ASK_ONCE removed from the stack — already on by
-default in our base (item 3 above), so it was never an available lever. Ready-to-run wrappers:
-`~/leonida-tools/v11a_port_journal.sh`, `~/leonida-tools/v11b_wide_half.sh` (each = v10 + exactly
-one switch, own log file via `LEONIDA_LOG`). Then: rebase onto upstream main +
-re-apply Port #8, rebuild, re-validate.
+default in our base (item 3 above), so it was never an available lever. **Full A/B queue
+(ready-to-run, one variable per run, own log file each):** v10 → v11a (`PORT_JOURNAL`) →
+v11b (`WIDE_HALF`, only if watches barely moved) → v12a (`PORT_CBV`). Linux wrappers:
+`~/leonida-tools/v11a_port_journal.sh`, `v11b_wide_half.sh`, `v12a_port_cbv.sh` (each = v10 +
+exactly one switch, own log via `LEONIDA_LOG`; repo copies in `tools/`). Windows:
+`launch_tuned.ps1 -Variant v11a|v11b|v12a`. Then: rebase onto upstream main +
+re-apply Port #8 (low risk per item 6), rebuild, re-validate.
 
 ### Layer 5 — Binary patches (game side)
 - **Live set = known-good 6** (`patches/all-combined.json`): 5× arena GPU-reachable flag drops + XMemTransferMemory NOP. The 17 PAGES_2M drops (batch 2) were removed after the full 23-patch exe crashed instantly at boot — `PAGES_2M` selects 64 KiB AWE page granularity in leonida's xmem emulation, so dropping it breaks the ~6 GB arena mapping (`0x1100200000`) → exception 0x80000003. See `patches/004-drop-pages-2m-batch2.json` (marked DO NOT USE) and `docs/decompilation/uma-memory-manager.md`. Live exe: `game_scarlett_patched.exe` (= known-good 6p, sha256 `5676a82899ee1a5e...`; backup `game_scarlett_patched_6p_knowngood.exe`). Boot-verified in prior sessions (reaches world load).
