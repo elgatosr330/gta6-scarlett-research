@@ -59,6 +59,15 @@ export LEONIDA_COMPILE_HEAVY_MAX=14
 # === Stability: heal stray read-only title pages instead of crashing after 32 hits ===
 export LEONIDA_STRAY_RO_HEAL=1
 
+# === Shadow copy offload: CPU spends ~2 GB/frame comparing buffer writes; move to GPU ===
+# SHADOW_GPU: aliased slot-133 shadow pages copied on GPU via VK_EXT_external_memory_host
+#   (NVIDIA supports it; unimportable pages fall back to CPU automatically)
+# SHADOW_JOIN: contiguous copy pieces merge into one GPU region
+# SHADOW_ALIAS_MS=5000: from the AMD profile in mandy docs — bounds alias re-copy frequency
+export LEONIDA_SHADOW_GPU=1
+export LEONIDA_SHADOW_JOIN=1
+export LEONIDA_SHADOW_ALIAS_MS=5000
+
 # === Pipeline cache checkpoints (CRITICAL for repeat-run speed) ===
 # Caches are only saved at clean teardown; our runs die by kill -9 / window close,
 # so every run recompiled ~1400+ pipelines from scratch. Checkpoints snapshot the
