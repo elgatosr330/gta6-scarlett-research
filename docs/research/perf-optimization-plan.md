@@ -352,6 +352,21 @@ a new binary would confound it. Findings from scanning the delta:
      otherwise"); we run `=1`. Changing it now would confound the queue; revisit post-rebase.
    - Also measured-and-left-off upstream on our exact bottleneck path (do NOT add):
      `REFRESH_NEXT` (+1.2 ms) and `WIDE_SPIN=30` (−0.6 ± 1.8, noise).
+9. **Always-on watch-path improvements in the delta (what the rebase brings for free).**
+   Scanning `f37c4a8..origin/main` commits touching watch.rs / the write-tracking path:
+   - `3cb63af7a`: shader-write landing tracked in **cells of 8 bytes** too — narrows
+     copy-back scope on our exact bottleneck; always-on, no switch.
+   - `42b1f4ae4`: a guard page fails a copy and stays a guard (correctness on the guard path).
+   - `8361d0374`: new `LEONIDA_PAGE_ASK` — faults ask Windows about their one page before
+     the region around it, with fault counting + time; off by default (`=0` = old behaviour).
+   - `f85d1790a`: WC sub-ranges excluded from mixed copy-back (extends our `WC_NO_BACK=1`).
+   - Plus test-race fixes and clippy cleanup (no perf effect). The 8-byte-cells change is
+     the headline: it shrinks what gets copied back per frame, which is one of the four
+     cost classes in leonida's own findings.md. **Rebase value confirmed beyond Port #8
+     re-application.**
+   - `LEONIDA_COMPARE_ON_SENDER` (host.rs delta): records the compare on the sender thread;
+     measured −0.87 ms/frame off the submitting thread upstream 2026-12-02; **not in our
+     base and requires SUBMIT_SENDER** → post-rebase candidate, natural follow-up to v11c.
 
 **v11 stack proposal (after A/B interpretation, one variable at a time):** PORT_JOURNAL=1 →
 WIDE_HALF=1 (only if watches barely moved). ASK_ONCE removed from the stack — already on by
