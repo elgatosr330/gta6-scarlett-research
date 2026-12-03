@@ -198,6 +198,63 @@ check-and-update path behind a new `LEONIDA_FUSE_UPDATE` switch and A/B it. If t
 duplicate locking is not the bottleneck and we stop there — no rewrite. This is measure-first,
 rewrite-second, exactly as rank 3 specified.
 
+### Layer 4c — Steady-world cost breakdown + Port #8 patch (2026-12-03)
+
+**The post-precompile baseline, measured.** `~/leonida-tools/game_run_tuned.log` (v9 launch,
+pipeline precompile done) parsed with `tools/run_summary.py`: boot 3.7 fps → **60 fps UI**
+(account picker — it draws things too, up to 3,328/batch, so draw counts cannot separate UI from
+world) → streaming collapse (0.2 fps) → **steady world: 5.4 fps over 84 s, median 183 ms,
+p95 210 ms**. That 5.4 fps is the number to beat.
+
+**Where the frame time goes (per-frame stats from the log's `copystat` lines, steady phase):**
+
+| Cost | Value/frame | Note |
+|---|---|---|
+| Refresh calls (`shadow.update`) | **9,226** covering ~7 GB of ranges | merged per shadow buffer; scattered writes make near-whole-pool ranges |
+| Kernel write-watch askings (`GetWriteWatch`) | **658 calls = 340 ms** (median) | the dominant cost; scans its full range in kernel space and resets the bits |
+| Memory checked / unchanged | 4,707 MB / 4,669 MB (**99.2% unchanged**) | only ~39 MB actually changes per frame |
+| Guard faults (real writes) | ~250 pages/frame | what the asks are looking for |
+| Moves (actual copies to card) | 5.2 ms | not the problem |
+| Present delay (title present → leonida present) | **avg 226 ms**, max 1.8 s | the submit thread is behind; this *is* the 5.4 fps |
+
+**Root cause — a re-asking loop for clean memory.** In `leonida-gpu/src/watch.rs`,
+`watch::writes()` answers "what was written in [a,b)?" by first checking the `PUBLISHED`
+bits (the fast path: journal knows, no kernel call), then asking Windows
+(`GetWriteWatch`). The bits are only ever *set* on two paths — the guard fallback and the
+`send_late` handoff. **A successful `GetWriteWatch` never publishes what it learned**, so every
+frame re-asks the kernel about memory that nothing wrote since the last ask; only the
+intra-submission journal cache stops a total re-ask. 658 asks × ~7 MB average = ~4.7 GB scanned
+per frame for 39 MB of change.
+
+**The fix — renderer port #8 (`LEONIDA_PUBLISH_ASKED=1`, off by default), OUR patch.** In
+`watch.rs::writes()`, after a successful kernel asking, the clean blocks of its range are now
+published (two-pointer merge over the written pages; `publish()` itself only sets bits for blocks
+the guards hold read-only+clean, and writes clear them via the existing fault/beside paths — so
+unguarded memory is never trusted, matching the invariant in the `PUBLISHED` doc). Expected
+effect: next frame's asks of unchanged memory are answered by the journal; kernel ask volume
+drops from ~4.7 GB to the dirty ~39 MB → 340 ms/frame should fall to single-digit ms and the
+226 ms present delay with it.
+
+**Built + deployed:** `cargo build --profile diag -p leonida --features diagnostics,mimalloc`
+exit=0 (31 s, `~/leonida-tools/build_leonida_port8.log`) → `~/tools/mandy/scripts/leonida.exe`
+(20,791,296 bytes); previous binary at `leonida.exe.bak-pre-port8-20261203`. Switch verified in
+the binary (`strings | grep LEONIDA_PUBLISH_ASKED`). Launch script is now **v10** with the switch
+on; v9 (switch off) remains the A/B baseline via `game_run_tuned.log`.
+
+**A/B protocol (user runs, AI model ejected):**
+```sh
+bash ~/leonida-tools/launch_tuned.sh     # v10: PUBLISH_ASKED on
+# reach the world, stand still ~3-5 min, quit cleanly and let shutdown finish
+L=~/leonida-tools/game_run_tuned.log
+python3 tools/run_summary.py "$L"          # steady-world fps vs baseline 5.4 / median 183 ms
+grep 'copies per frame' "$L" | tail -5     # watches: expect far fewer than 658 calls / ~340 ms
+```
+**Decision rule:** if steady world clears ~10 fps (half the ask cost gone) the patch is confirmed;
+if `watches` barely moved, most of the pool must be unguarded (publish() skips it) and the next
+lever is guarding more of the pool or chunked asks. If anything corrupts visually (stale world
+textures/geometry that never updates), the switch comes off immediately — the invariant says this
+cannot happen for guarded memory, but the A/B exists to prove it.
+
 ### Layer 5 — Binary patches (game side)
 - **Live set = known-good 6** (`patches/all-combined.json`): 5× arena GPU-reachable flag drops + XMemTransferMemory NOP. The 17 PAGES_2M drops (batch 2) were removed after the full 23-patch exe crashed instantly at boot — `PAGES_2M` selects 64 KiB AWE page granularity in leonida's xmem emulation, so dropping it breaks the ~6 GB arena mapping (`0x1100200000`) → exception 0x80000003. See `patches/004-drop-pages-2m-batch2.json` (marked DO NOT USE) and `docs/decompilation/uma-memory-manager.md`. Live exe: `game_scarlett_patched.exe` (= known-good 6p, sha256 `5676a82899ee1a5e...`; backup `game_scarlett_patched_6p_knowngood.exe`). Boot-verified in prior sessions (reaches world load).
 - Candidates once stable: resolution/render-scale forcing if DEVICE_TYPE=6 is insufficient; P2/P3 from UMA decomp (`FUN_14004c030` page-alloc batching, dual-heap pool shrink) — lower priority per Layer 4 verdict.
