@@ -1,0 +1,51 @@
+{
+  "target": {
+    "sha256": "e95020b2fa4a721db3df59fdecf75621730ac559d8835252f6c3b658d5a08993",
+    "note": "game_scarlett_master.exe v1.0.2.1 — combined patch set (apply all at once)"
+  },
+  "description": "Combined UMA→discrete-GPU patch set for first test run. Drops GPU-reachable pool bits from the streamed-texture arena (5 sites) and NOPs the redundant XMemTransferMemory call. The D3D12ConfigureVirtualMemoryX site is check-only (no replacement yet).",
+  "patches": [
+    {
+      "rva": "0x1e86590",
+      "expect": "41 b8 00 60 40 20",
+      "bytes": "41 b8 00 60 40 00",
+      "note": "[pool-bits] FUN_141e86440 site 1: drop GPU-reachable bit (0x20406000→0x00406000)"
+    },
+    {
+      "rva": "0x1e865c2",
+      "expect": "41 b8 00 60 40 20",
+      "bytes": "41 b8 00 60 40 00",
+      "note": "[pool-bits] FUN_141e86440 site 2: drop GPU-reachable bit"
+    },
+    {
+      "rva": "0x1e865f2",
+      "expect": "41 b8 00 60 40 20",
+      "bytes": "41 b8 00 60 40 00",
+      "note": "[pool-bits] FUN_141e86440 site 3: drop GPU-reachable bit"
+    },
+    {
+      "rva": "0x1e86622",
+      "expect": "41 b8 00 60 40 20",
+      "bytes": "41 b8 00 60 40 00",
+      "note": "[pool-bits] FUN_141e86440 site 4: drop GPU-reachable bit"
+    },
+    {
+      "rva": "0x1e8665b",
+      "expect": "41 b8 00 60 40 20",
+      "bytes": "41 b8 00 60 40 00",
+      "note": "[pool-bits] FUN_141e86440 site 5: drop GPU-reachable bit"
+    },
+    {
+      "rva": "0x221608e",
+      "expect": "e8 dd 9c d2 03",
+      "bytes": "b8 01 00 00 00",
+      "note": "[transfer-nop] FUN_142215fd0: CALL XMemTransferMemory → MOV EAX,1 (remove redundant 16MiB PCIe transfer)"
+    },
+    {
+      "rva": "0x1e1cfe0",
+      "expect": "e8 7b 2d 12 04",
+      "bytes": "e8 7b 2d 12 04",
+      "note": "[vm-config-check] FUN_141e1cf60: D3D12ConfigureVirtualMemoryX site verified (no change yet)"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "target": {
+    "sha256": "e95020b2fa4a721db3df59fdecf75621730ac559d8835252f6c3b658d5a08993",
+    "note": "game_scarlett_master.exe v1.0.2.1"
+  },
+  "description": "CHECK ONLY (no replacement yet): verifies the D3D12ConfigureVirtualMemoryX call site in FUN_141e1cf60. This is the highest-leverage single patch — it configures the game's virtual memory layout as a single unified address space. The actual replacement depends on the leonida runtime interface design (§5 two-layer strategy): we need to know what discrete two-arena configuration descriptor leonida expects before patching the arguments. The call passes RDI (a descriptor pointer) with [RDI+4] = EAX (computed just above). Pending: leonida-side VM config API definition.",
+  "patches": [
+    {
+      "rva": "0x1e1cfe0",
+      "expect": "e8 7b 2d 12 04",
+      "bytes": "e8 7b 2d 12 04",
+      "note": "FUN_141e1cf60: CALL D3D12ConfigureVirtualMemoryX (relative, disp=0x04122d7b -> import stub RVA 0x145f3fd60). Preceded by MOV [RDI+4],EAX (descriptor field store). NO REPLACEMENT YET — pending leonida VM config interface. This entry exists to verify the site is intact in future builds."
+    }
+  ]
+}

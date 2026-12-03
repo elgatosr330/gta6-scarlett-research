@@ -1,8 +1,10 @@
 # UMA → discrete-GPU patch plan (game_scarlett_master.exe v1.0.2.1)
 
-Status: **call-site inventory complete** — 74 sites across 29 UMA-related
-imports extracted by Ghidra 12.1.4 (see [xmem-call-sites.md](xmem-call-sites.md)).
-First patch candidates identified (§6). This document is the *patch track* companion to
+Status: **first patches verified and applied** — 7 sites across 3 categories
+(5 pool-bit drops, 1 transfer NOP, 1 VM-config check) with `expect` bytes confirmed
+against v1.0.2.1 (see [patches/](../../patches/all-combined.json)). Call-site inventory:
+74 sites / 29 imports (Ghidra 12.1.4, see [xmem-call-sites.md](xmem-call-sites.md)).
+This document is the *patch track* companion to
 [pc-port-landscape.md](pc-port-landscape.md): that doc explains why unified
 memory breaks on discrete-RAM/GPU PCs and what other projects built; this one
 is about **editing the game itself** so those paths stop costing us frames.
@@ -173,7 +175,9 @@ Each gets an `expect` byte sequence from v1.0.2.1 before it enters
 ## 7. Open items
 
 - [x] Call-site inventory + classification → [xmem-call-sites.md](xmem-call-sites.md)
-- [ ] Resolve containing functions for the 74 sites (add `FunctionManager` lookup to `XMemCallSites.java`; re-run on existing project DB — cheap)
-- [ ] First patch candidate list with `expect` bytes (§6 items 1–3)
-- [ ] leonida card-budget experiment: raise budget, measure fps + VRAM high-water at a fixed spot (measurement contract §4)
+- [x] Resolve containing functions for the 74 sites (38 clusters, `caller_function` key in JSON)
+- [x] First patch candidate list with `expect` bytes (§6 items 1–3) → [patches/](../../patches/)
+- [ ] Test patched exe in leonida runtime (title scene + gameplay if reachable)
+- [ ] leonida card-budget experiment: raise budget, measure fps + VRAM high-water at a fixed spot (measurement contract §4) — title-scene A/B done (negative result: 1536 vs 8192 MB no difference; need gameplay)
 - [ ] Runtime-layer interface our patches assume (arena placement API, residency state queries) — must match what we actually build in Phase 1 of pc-port-landscape.md §5
+- [ ] D3D12ConfigureVirtualMemoryX replacement: define leonida-side VM config descriptor format, then patch the args at RVA 0x1e1cfe0

@@ -1,0 +1,15 @@
+{
+  "target": {
+    "sha256": "e95020b2fa4a721db3df59fdecf75621730ac559d8835252f6c3b658d5a08993",
+    "note": "game_scarlett_master.exe v1.0.2.1"
+  },
+  "description": "NOP the single XMemTransferMemory call in FUN_142215fd0 (physical-page mapper). This is a defensive residency re-assertion: the game transfers a 16 MiB region (EDX=0x1000000) and checks the result. Under leonida, texture staging (texture.rs detile+copy) already places GPU-visible data in VRAM; this transfer is redundant PCIe traffic. Replaced with MOV EAX,1 so the existing TEST/JNE/INT3 check passes (non-zero = 'transferred' to the game's logic).",
+  "patches": [
+    {
+      "rva": "0x221608e",
+      "expect": "e8 dd 9c d2 03",
+      "bytes": "b8 01 00 00 00",
+      "note": "FUN_142215fd0: CALL XMemTransferMemory -> MOV EAX,1 (no-op success). Context: transfers [RSP+0x30]-[RSP+0x38] bytes (capped to 16MiB aligned), ECX=1 (direction?). Post-call check TEST EAX,EAX/JNE/INT3 passes with EAX=1."
+    }
+  ]
+}
