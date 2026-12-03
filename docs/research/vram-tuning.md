@@ -58,7 +58,7 @@ With `LEONIDA_TEXTURE_BUDGET_MB=10000`:
 
 ## Launch Script
 
-See `tools/launch_tuned.sh` in this repo (or `/home/cj/leonida-tools/launch_tuned.sh`).
+See `tools/launch_tuned.sh` in this repo (or `~/leonida-tools/launch_tuned.sh`).
 
 ```bash
 export LEONIDA_TEXTURE_BUDGET_MB=10000

@@ -35,6 +35,35 @@ cd ~/tools/mandy/scripts && wine leonida.exe warm --jobs 10
 - `LEONIDA_COMPILE_THREADS=16` / `LEONIDA_COMPILE_HEAVY_MAX=14` — **do not exist.** Real compile parallelism is `LEONIDA_PIPELINE_WORKERS` (default = all logical cores, so we were already at max; the fake vars did nothing).
 These are being removed from `launch_tuned.sh` (v9) and replaced with the real switches.
 
+#### Layer 0 results + root cause of the remaining stall (2026-12-03, post-precompile run)
+
+The 3-step protocol was executed: one book-recording run → `leonida warm` (**83,552 pipelines** precompiled into the driver's on-disk cache, `warm-done.txt`) → normal v9 run. Result: **improved but not fixed** — world at ~5.1 fps with geometry starting to form (previously 0.2–4 fps pure black), drops tapering from thousands/frame early in world load down to ~3/frame by the end of the run.
+
+The log then exposed why it's only partially fixed:
+
+```
+INFO leonida_gpu::pipeline::library: no host pipeline library yet; starting an empty one
+WARN leonida_gpu::pipeline::library: no host pipeline library: pipelines are not kept
+```
+
+**Root cause — a one-line interop bug.** `open()` in `leonida-gpu/src/pipeline/library.rs` creates the empty D3D12 pipeline library with `CreatePipelineLibrary(&[])`. windows-rs passes an empty slice as a **non-null dangling pointer + size 0**, and vkd3d-proton's `d3d12_pipeline_library_init` (`libs/vkd3d/cache.c`) rejects exactly that:
+
+```c
+if (!blob_length && blob)
+    return E_INVALIDARG;
+```
+
+So on this stack the host pipeline library **never exists**: no `host-pipelines.bin`, no `early-pipelines.txt`, nothing stored in play (`added` stays 0, the end-of-run save silently early-returns), and `warm`'s automatic store step (`store_in_library`) finds an empty early-list and does nothing. The game therefore always starts from zero host pipelines; only the driver's on-disk cache (filled by `warm --make`) helps — which is why this run was better, and matches leonida's own source note that "the precompile left its pipelines to the driver's own cache on disk, and the game's runs did not take them from it" (their fix was exactly the library store path, dead here).
+
+**Fix (applied 2026-12-03):** `open()` now passes a true null pointer for an empty blob and logs the HRESULT if creation fails. Rebuild + deploy in progress; after that the full persistence chain works:
+
+1. Game run (v9) → every on-demand pipeline is stored in the in-memory library → **clean exit writes `host-pipelines.bin` + `early-pipelines.txt`** (`save_pipeline_cache()` at teardown; the 256 MB in-play gate only defers, never cancels, this write).
+   - ⚠️ The end-of-run serialise of a large library can take minutes — **do not kill the process while it is shutting down**.
+2. `bash ~/leonida-tools/precompile_pipelines.sh` → `warm` now also runs its store step: everything in the early-list goes through one process into `host-pipelines.bin` (resumable via `library-done.txt`; a store that fails twice for this translation is skipped, per leonida's own guard).
+3. Normal run → **loads the whole library at startup** (leonida's reference run: "2,338 loaded, none made") → no first-use compile stall → world visible from the first frames.
+
+No changes needed to `precompile_pipelines.sh` or `launch_tuned.sh`; the fix is entirely inside leonida. If creation still fails after deploy, the new WARN line carries the real HRESULT for diagnosis.
+
 ### Layer 1 — Make compiles persist (biggest repeat-run win)
 - `LEONIDA_STARTUP_CACHE_CHECKPOINTS=1` (added in launch v5): snapshots the session pipeline cache in-flight every ≤120 s, so killed runs keep their compiles. Files land beside `leonida.exe`: `pipeline_cache.session.bin`, `pipeline_cache.heavy.bin`, per-compute journal `pipeline_cache.d/cs-<hash>.bin`.
 - Expectation: each subsequent world load skips previously compiled pipelines; first run pays full cost, later runs converge.
@@ -213,9 +242,9 @@ hashtable. v8 now exports them all with per-switch measured-effect comments:
 ## Reproduce
 
 ```sh
-bash /home/cj/leonida-tools/launch_tuned.sh   # v8: full leonida NVIDIA play-set + THIN/async submit
+bash ~/leonida-tools/launch_tuned.sh   # v8: full leonida NVIDIA play-set + THIN/async submit
 # account picker → Enter → world load (5–7 min first run, faster as cache warms)
-# log: /home/cj/leonida-tools/game_run_tuned.log
+# log: ~/leonida-tools/game_run_tuned.log
 ```
 
 Controls: keyboard = Xbox pad — arrows d-pad, **Enter=A**, Backspace=B, Esc=Menu, Tab=View, WASD left stick, mouse right stick.
