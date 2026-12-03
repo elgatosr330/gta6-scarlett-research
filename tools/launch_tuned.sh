@@ -20,6 +20,24 @@ export LEONIDA_SCRATCH_CARD=1            # Per-frame constant buffers in VRAM vi
 # NOTE: LEONIDA_CARD_BUFFERS_MIN_MB defaults to 1 in play-linux.sh (do NOT override with 4)
 # NOTE: LEONIDA_CARD_BUFFERS_MB defaults to 1536 in play-linux.sh
 
+# === Windows in VRAM: two complementary mechanisms ===
+# CARD_WINDOWS_MB: GPU reads vertex/index/constant data from VRAM (saves per-draw PCIe fetch)
+#   Default 0 = every draw fetches over bus. Windows are ~2/3 of shared PC memory.
+#   CPU side stays in RAM; only changed dwords upload before each submission.
+export LEONIDA_CARD_WINDOWS_MB=2048
+
+# WINDOWS_BAR_MB: CPU writes title memory directly into VRAM via resizable BAR (no copy)
+# Requires BAR1 fully mapped (ours is 16 GB). Measured: 36→32 ms/frame by mandy team.
+export LEONIDA_WINDOWS_BAR_MB=4096
+
+# === Async submission: leonida's thread prepares GPU work, not the game's render thread ===
+# Saves ~58 ms/frame of queue::execute from the title's render thread. Requires RELAY (we have 2).
+export LEONIDA_ASYNC_SUBMIT=1
+
+# === Copy-back elision: skip PCIe copy-back for GPU-only buffers ===
+# Saves 31-38 ms/frame on submitting thread. Safe: sticky demotion if CPU reads detected.
+export LEONIDA_COPYBACK_ELIDE=1
+
 # === Ray tracing off (saves 60-91 ms/frame per mandy measurements) ===
 RT_HASHES_FILE="/home/cj/tools/mandy/d3d12/scripts/rt_off_hashes.txt"
 if [ -f "$RT_HASHES_FILE" ]; then
@@ -32,6 +50,7 @@ echo "Texture budget: ${LEONIDA_TEXTURE_BUDGET_MB} MB in VRAM"
 echo "Spare card: ${LEONIDA_SPARE_CARD_MB} MB"
 echo "Upload ahead: ${LEONIDA_UPLOAD_AHEAD}"
 echo "Scratch card: ${LEONIDA_SCRATCH_CARD}"
+echo "Card windows: ${LEONIDA_CARD_WINDOWS_MB} MB | Windows BAR: ${LEONIDA_WINDOWS_BAR_MB} MB"
 echo "RT off: $([ -n "$LEONIDA_SKIP_PIPELINES" ] && echo 'YES ('$(echo "$LEONIDA_SKIP_PIPELINES" | tr ',' '\n' | wc -l)' shaders)' || echo 'NO')"
 echo "========================="
 
