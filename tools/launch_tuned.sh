@@ -18,11 +18,21 @@ export LEONIDA_TEXTURE_KEEP=1            # Use the "keep" rule: 600s idle timeou
 # Spare card memory for staging buffers (default: budget/16 clamped to [SPARE_CARD_MOST, 1 GiB])
 export LEONIDA_SPARE_CARD_MB=2048        # 2 GB spare for staging/upload buffers
 
+# === Upload-Ahead (PCIe bottleneck mitigation) ===
+# Pre-uploads textures on a separate copy queue BEFORE the frame that needs them.
+# Without this: texture is read → detiled → copied in the same frame it's first used,
+#   causing a visible stall while PCIe transfers the data.
+# With this: a worker thread reads/detiles/copies as soon as the texture pass makes it,
+#   so by the time the render list needs it, it's already in VRAM.
+# Limits: 96 MB max in flight, batches of 16 MB / 64 textures per submission.
+export LEONIDA_UPLOAD_AHEAD=1
+
 echo "=== Tuned Launch ==="
 echo "GPU: RTX 5060 Ti (16 GB VRAM)"
 echo "Texture budget: ${LEONIDA_TEXTURE_BUDGET_MB} MB in VRAM"
 echo "Spare card: ${LEONIDA_SPARE_CARD_MB} MB"
 echo "Texture keep mode: ${LEONIDA_TEXTURE_KEEP}"
+echo "Upload ahead: ${LEONIDA_UPLOAD_AHEAD}"
 echo "====================="
 
 cd /home/cj/tools/mandy/scripts
