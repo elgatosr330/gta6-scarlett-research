@@ -177,7 +177,8 @@ Each gets an `expect` byte sequence from v1.0.2.1 before it enters
 - [x] Call-site inventory + classification → [xmem-call-sites.md](xmem-call-sites.md)
 - [x] Resolve containing functions for the 74 sites (38 clusters, `caller_function` key in JSON)
 - [x] First patch candidate list with `expect` bytes (§6 items 1–3) → [patches/](../../patches/)
-- [ ] Test patched exe in leonida runtime (title scene + gameplay if reachable)
+- [x] Test patched exe in leonida runtime — **title scene: 60 fps, 19 draws/frame, no crashes** (2026-12-03, `game_scarlett_patched.exe` running under leonida + vkd3d-proton)
+- [ ] Test patched exe in gameplay scene (need input injection or user interaction to navigate past title)
 - [ ] leonida card-budget experiment: raise budget, measure fps + VRAM high-water at a fixed spot (measurement contract §4) — title-scene A/B done (negative result: 1536 vs 8192 MB no difference; need gameplay)
 - [ ] Runtime-layer interface our patches assume (arena placement API, residency state queries) — must match what we actually build in Phase 1 of pc-port-landscape.md §5
 - [ ] D3D12ConfigureVirtualMemoryX replacement: define leonida-side VM config descriptor format, then patch the args at RVA 0x1e1cfe0
