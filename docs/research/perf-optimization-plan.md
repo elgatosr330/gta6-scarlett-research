@@ -249,11 +249,26 @@ L=~/leonida-tools/game_run_tuned.log
 python3 tools/run_summary.py "$L"          # steady-world fps vs baseline 5.4 / median 183 ms
 grep 'copies per frame' "$L" | tail -5     # watches: expect far fewer than 658 calls / ~340 ms
 ```
-**Decision rule:** if steady world clears ~10 fps (half the ask cost gone) the patch is confirmed;
-if `watches` barely moved, most of the pool must be unguarded (publish() skips it) and the next
-lever is guarding more of the pool or chunked asks. If anything corrupts visually (stale world
+**Decision rule:** if steady world clears ~10 fps the patch is confirmed; if `watches` barely
+moved, most of the pool must be unguarded (publish() skips it) and the next lever is the thread
+knob below (not new parallelism — see verdict). If anything corrupts visually (stale world
 textures/geometry that never updates), the switch comes off immediately — the invariant says this
 cannot happen for guarded memory, but the A/B exists to prove it.
+
+**Parallelism verdict (`wide_each` investigation):** the asks are *already* parallel. `refresh_spans`
+(host.rs ~12465) runs each span's refresh closure through `shadow::wide_each`, which uses
+`wide_threads() + 1` threads; default helpers = `(cores/4).clamp(2,6)` → **4 helpers + the submit
+thread = 5 threads** on this 16-core box. So the 340 ms WatchUs is *thread-time summed across ~5
+threads*; wall time ≈ **70 ms/frame**, not 340. Consequences: (a) Port #8's expected win is up to
+~70 ms of wall time per frame, so "clears ~10 fps" stays a conservative confirmation bar; (b)
+"parallelize the asks" is **not** an available fallback lever — parallelism exists and is already on.
+The only remaining thread-side lever is raising the existing knob: `LEONIDA_WIDE_HALF=1` (8 helpers
+→ 9 threads, wall ≈ 340/9 ≈ 38 ms) or `LEONIDA_WIDE_THREADS=<n>`. It is deliberately **not** in v10 —
+adding it would confound the Port #8 A/B. If the A/B shows `watches` barely moved (unguarded pool),
+WIDE_HALF=1 becomes rank-next: zero-risk env var, no rebuild; caveat from upstream docs that on a
+processor-limited 24-thread PC extra helpers "may only take turns" — our regime is kernel-ask wall
+time, so it may still pay. A kernel-side ceiling applies either way: `GetWriteWatch` takes per-VAD
+locks in the Windows kernel, so thread gains are bounded.
 
 ### Layer 5 — Binary patches (game side)
 - **Live set = known-good 6** (`patches/all-combined.json`): 5× arena GPU-reachable flag drops + XMemTransferMemory NOP. The 17 PAGES_2M drops (batch 2) were removed after the full 23-patch exe crashed instantly at boot — `PAGES_2M` selects 64 KiB AWE page granularity in leonida's xmem emulation, so dropping it breaks the ~6 GB arena mapping (`0x1100200000`) → exception 0x80000003. See `patches/004-drop-pages-2m-batch2.json` (marked DO NOT USE) and `docs/decompilation/uma-memory-manager.md`. Live exe: `game_scarlett_patched.exe` (= known-good 6p, sha256 `5676a82899ee1a5e...`; backup `game_scarlett_patched_6p_knowngood.exe`). Boot-verified in prior sessions (reaches world load).
