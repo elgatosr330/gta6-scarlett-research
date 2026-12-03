@@ -6,15 +6,34 @@ Status: **working prototype achieved** (2026-12-03). Game boots → account pick
 
 | Metric | Value | Source |
 |---|---|---|
-| Frame time in intro | 190–320 ms (≈3–5 fps) | leonida log, `frame account per frame` |
-| GPU utilization during frames | **0–61% — GPU idle ~185 ms of every ~190 ms frame** | `the card's clock per frame`, nvidia-smi |
-| VRAM used at world load | 14.4 / 16 GB (by design: 10 GB texture budget + windows) | nvidia-smi |
-| Pipeline cache persistence | **NONE — every run recompiles ~1,400+ pipelines** | no `pipeline_cache*.bin` beside exe; all runs died by kill -9/window close before teardown save |
-| One-time compile cost (community ref) | 763 graphics + 619 compute pipelines for one night scene ≈ 45 min of vkCreate*Pipeline | mandy docs, RTX 3060 Wine report (#2464) |
+| Frame time in the **world** (680 draws/frame) | **5,160 ms (≈0.2 fps)**; 3–4 fps once a few pipelines land | leonida log `fps` line, 2026-12-03 run |
+| Frame time in cutscene-skip idle UI (2–6 draws) | 16.7 ms (≈60 fps) — **not the world**, just the skip button + subtitles | same log |
+| Draw calls dropped for a missing pipeline | **up to 973/frame dropped, 256 being made** at world load | `dropped N without a host pipeline` line |
+| Per-frame memory tracking (the old "bottleneck") | only **~12 ms/frame** of the 5,160 ms — **not the limiter** | `preparing per frame` line |
+| VRAM / texture allocations | **0 refused**, 41 GB physical free — not a memory problem | residency line |
+| Pipeline cache persistence | **NONE — `host-pipelines.bin` absent; every run recompiles from scratch** | `~/.local/share/leonida/cache/pipelines/` empty |
 
-**Verdict: the bottleneck is CPU-side runtime work + one-time pipeline compilation, not GPU power.** The 5060 Ti sits idle waiting for leonida's per-frame memory-tracking/refresh path.
+**Verdict (corrected 2026-12-03): the bottleneck is one-time host-pipeline compilation, not per-frame memory tracking and not GPU power.** At world load the game issues ~680 draw calls/frame but leonida has only compiled a handful of the needed host pipelines, so it **drops up to 973 draws/frame** ("without a host pipeline") while 256 compile in the background — that is the 0.2–4 fps. The per-frame write-tracking/refresh path we instrumented (Layer 4b) is only ~12 ms/frame: real, but not what's capping us. The picture is black because the dropped draws are exactly the world geometry; the UI (subtitles, loading circle, skip button) uses already-compiled pipelines so it shows.
 
 ## Optimization layers (in attack order)
+
+### Layer 0 — Precompile host pipelines BEFORE the run (THE fix, found 2026-12-03)
+The world is black + 0.2–4 fps because leonida compiles host pipelines **on first use**, dropping every draw whose pipeline isn't ready (up to 973/frame). The fix is leonida's own `warm` subcommand, which builds the known host pipelines ahead of a run in isolated compiler processes (a crash/hang costs one pipeline, not the game):
+
+```sh
+# 1) One normal run with PIPELINE_BOOK=1 so leonida records every pipeline the title creates:
+export LEONIDA_PIPELINE_BOOK=1        # writes known-shaders.bin + known-pipelines.bin to cache/pipelines/
+bash ~/leonida-tools/launch_tuned.sh   # play through the world once, then quit
+# 2) Precompile them all (resumable — "goes on where it was stopped"), ~cores*2/3 processes:
+cd ~/tools/mandy/scripts && wine leonida.exe warm --jobs 10
+# 3) Normal runs now hit the driver's on-disk pipeline cache → no first-use compile stall.
+```
+`warm` reads `cache/pipelines/known-pipelines.bin` (written by step 1), skips what's already done (`warm-done.txt`), and stores results so subsequent runs load them "in a fraction of the time". This is the single biggest lever: it removes the entire first-use compile stall that produces the black world.
+
+**Also found: three vars in our launch script are NO-OPS** (not real leonida switches — confirmed against the full 716-switch source list):
+- `LEONIDA_STARTUP_CACHE_CHECKPOINTS=1` — **does not exist.** This is why no pipeline cache ever persisted. The real persistence is `warm` + the driver's per-name on-disk cache, plus `save_pipeline_cache()` at clean teardown (blocked in-play by `LEONIDA_LIBRARY_PLAY_SAVE_MB`, default 256 MB).
+- `LEONIDA_COMPILE_THREADS=16` / `LEONIDA_COMPILE_HEAVY_MAX=14` — **do not exist.** Real compile parallelism is `LEONIDA_PIPELINE_WORKERS` (default = all logical cores, so we were already at max; the fake vars did nothing).
+These are being removed from `launch_tuned.sh` (v9) and replaced with the real switches.
 
 ### Layer 1 — Make compiles persist (biggest repeat-run win)
 - `LEONIDA_STARTUP_CACHE_CHECKPOINTS=1` (added in launch v5): snapshots the session pipeline cache in-flight every ≤120 s, so killed runs keep their compiles. Files land beside `leonida.exe`: `pipeline_cache.session.bin`, `pipeline_cache.heavy.bin`, per-compute journal `pipeline_cache.d/cs-<hash>.bin`.

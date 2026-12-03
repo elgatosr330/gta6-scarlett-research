@@ -54,9 +54,17 @@ export LEONIDA_FRAME_PACING=1        # device-owned frame interval slots 78-81 a
 export LEONIDA_PRESENT_NO_TEAR=1     # no-tear present path
 export LEONIDA_SERIAL_BIG_COMPILES=0 # big pipelines compile side by side within budget, not serialized
 
-# === Pipeline compile scaling (16-core CPU) ===
-export LEONIDA_COMPILE_THREADS=16
-export LEONIDA_COMPILE_HEAVY_MAX=14
+# === Host-pipeline compilation (v9: REAL switches; the old COMPILE_THREADS/COMPILE_HEAVY_MAX were no-ops) ===
+# PIPELINE_WORKERS = how many workers make pipelines. Default is already all logical cores
+#   (make.rs:1051), so we are at max by default; set explicitly for clarity.
+export LEONIDA_PIPELINE_WORKERS=16
+# PIPELINE_BOOK=1 records every pipeline the title creates into cache/pipelines/known-pipelines.bin,
+#   which `leonida warm` then precompiles ahead of a run. KEEP ON: it is what makes Layer 0 possible.
+#   Cost is negligible (a bookkeeping list); the win is that `warm` has a complete pipeline list.
+export LEONIDA_PIPELINE_BOOK=1
+# WARM_LIBRARY=1 (default on): `leonida warm` stores what it made into the pipeline library so
+#   later runs load it in a fraction of the time. Kept at default; noted here for completeness.
+# export LEONIDA_WARM_LIBRARY=1
 
 # === Stability: heal stray read-only title pages instead of crashing after 32 hits ===
 export LEONIDA_STRAY_RO_HEAL=1
@@ -70,11 +78,14 @@ export LEONIDA_SHADOW_GPU=1
 export LEONIDA_SHADOW_JOIN=1
 export LEONIDA_SHADOW_ALIAS_MS=5000
 
-# === Pipeline cache checkpoints (CRITICAL for repeat-run speed) ===
-# Caches are only saved at clean teardown; our runs die by kill -9 / window close,
-# so every run recompiled ~1400+ pipelines from scratch. Checkpoints snapshot the
-# session cache in-flight (max once/120s), so killed runs keep their compiles.
-export LEONIDA_STARTUP_CACHE_CHECKPOINTS=1
+# === Pipeline persistence (v9 CORRECTION) ===
+# v5-v8 set LEONIDA_STARTUP_CACHE_CHECKPOINTS=1 — that switch DOES NOT EXIST in leonida
+# (confirmed against the full 716-switch source list), so it was a no-op and no cache ever
+# persisted. The REAL persistence is: (a) `leonida warm` precompiling known pipelines into the
+# driver's per-name on-disk cache (see Layer 0 in docs/research/perf-optimization-plan.md), and
+# (b) save_pipeline_cache() at clean teardown, which is blocked IN-PLAY when the library exceeds
+# LEONIDA_LIBRARY_PLAY_SAVE_MB (default 256 MB) to avoid an 8.9 s frame stall while writing.
+# We rely on `warm` for persistence; no fake checkpoint var.
 
 # === Ahead split: record buffer views + textures in parallel threads ===
 # Saves 8-13 ms/frame by not doing them sequentially.
@@ -213,7 +224,7 @@ if [ -f "$RT_HASHES_FILE" ]; then
     export LEONIDA_SKIP_PIPELINES=$(cat "$RT_HASHES_FILE")
 fi
 
-echo "=== Tuned Launch (v8: full leonida NVIDIA play-set + THIN/async submit) ==="
+echo "=== Tuned Launch (v9: pipeline precompile-ready — PIPELINE_BOOK on, no-op vars removed) ==="
 echo "GPU: RTX 5060 Ti (16 GB VRAM)"
 echo "Texture budget: ${LEONIDA_TEXTURE_BUDGET_MB} MB in VRAM"
 echo "Spare card: ${LEONIDA_SPARE_CARD_MB} MB"
