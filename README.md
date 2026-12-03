@@ -24,6 +24,8 @@ against a copy you already have.
 | TTPF texture-pool layout (BCPack/rANS surface data) | Spec merged from community sources; **pixel decoding still open** | [docs/formats/ttpf-spec.md](docs/formats/ttpf-spec.md) |
 | RDNA2 → DXIL shader lifter design | Stage-1 architecture doc | [docs/shaders/rdna2-dxil-lifter-design.md](docs/shaders/rdna2-dxil-lifter-design.md) |
 | PC port landscape + unified-memory (UMA) analysis for discrete-GPU rebuilds | Research write-up with verified sources and a phased rebuild blueprint | [docs/research/pc-port-landscape.md](docs/research/pc-port-landscape.md) |
+| XMem/UMA call-site inventory of `game_scarlett_master.exe` (Ghidra 12.1.4): **74 sites**, 29 imports, decoded flags/kinds | Done; first in-binary patch candidates identified | [docs/research/xmem-call-sites.md](docs/research/xmem-call-sites.md), [docs/research/uma-patch-plan.md](docs/research/uma-patch-plan.md) §5–6 |
+| Run pipeline: game boots and presents on Linux (Wine 11 + vkd3d-proton 3.1 + **DXVK 3.2 dxgi fix**), 60 fps title scene | Verified; Windows path documented | [docs/run/linux-windows-run-pipeline.md](docs/run/linux-windows-run-pipeline.md) |
 
 ## Repository layout
 
@@ -31,7 +33,8 @@ against a copy you already have.
 docs/findings.md                  full RE findings report (the main document)
 docs/formats/                     RPF9 crypto spec, name-hash spec, TTPF spec
 docs/shaders/                     RDNA2→DXIL lifter design
-docs/research/                    PC port landscape + UMA analysis (cited research)
+docs/research/                    PC port landscape, UMA patch plan, XMem call-site inventory
+docs/run/                         Linux/Windows run pipeline (incl. the DXVK dxgi swapchain fix)
 tools/rpf9_decrypt.py             selector-9 header decrypter + catalog parser (no keys shipped)
 tools/catalog.sh                  batch archive cataloging via forge9
 tools/make_name_dict.py           name-dictionary generator (joaat + native h64)

@@ -1,8 +1,8 @@
 # UMA → discrete-GPU patch plan (game_scarlett_master.exe v1.0.2.1)
 
-Status: **in progress** — call-site inventory pending from the Ghidra 12.1.4
-analysis of `game_scarlett_master.exe` (see [xmem-call-sites.md](xmem-call-sites.md)
-once it lands). This document is the *patch track* companion to
+Status: **call-site inventory complete** — 74 sites across 29 UMA-related
+imports extracted by Ghidra 12.1.4 (see [xmem-call-sites.md](xmem-call-sites.md)).
+First patch candidates identified (§6). This document is the *patch track* companion to
 [pc-port-landscape.md](pc-port-landscape.md): that doc explains why unified
 memory breaks on discrete-RAM/GPU PCs and what other projects built; this one
 is about **editing the game itself** so those paths stop costing us frames.
@@ -119,8 +119,61 @@ mark, page-migration MB/s — before/after each patch category, on the same
 machine and profile as VIctory-xmem's published numbers so results are
 comparable.
 
-## 5. Open items
+## 5. Two-layer strategy: patch the game *and* the runtime (leonida)
 
-- [ ] Call-site inventory + classification (Ghidra analysis running; output: `xmem_callsites.json` → [xmem-call-sites.md](xmem-call-sites.md))
-- [ ] First patch candidate list with `expect` bytes
+Reading leonida's source (`crates/leonida-hle/src/modules/xmem.rs`,
+`crates/leonida-gpu/src/{texture,pool,shadow,copystat}.rs`) changed the plan:
+the "unified memory" behavior is not only in the game binary — it is a design
+choice of the runtime. `xmem.rs` states it outright: *"The GPU side works from
+CPU addresses (unified memory)"* — every XMem allocation is host RAM that the
+gpu reaches through the PCIe BAR. leonida already contains the discrete-memory
+machinery we need, partially built:
+
+- **Texture staging** (`texture.rs`): title textures live in XMem RAM in Xbox
+  *tiled layout*; before a submitted list samples one, leonida detiles changed
+  content into a staging buffer and copies it into a VRAM "host texture".
+  Documented shortcuts: whole-texture re-detile on any page change; only
+  descriptor-table-indexed views are tracked; plane 0 only (no depth/stencil).
+- **Card budget** (`copystat.rs`): live run shows *961 MB in use of a ~1.6 GB
+  budget*; 481 textures placed, 1179 (1.6 GB) not yet copied — the budget is
+  the throttle on how much hot data actually lives in VRAM.
+- **Residency** (`residency.rs`): PC-memory pressure tracking with commit-headroom
+  thresholds; `shadow.rs` keeps shadow copies for read-backs.
+
+So the work splits cleanly:
+
+| Layer | What we change | Why |
+|---|---|---|
+| **Game binary** (this doc, §3) | `D3D12ConfigureVirtualMemoryX` args; allocation pool bits on CPU-only sites; gate the single `XMemTransferMemory`; APU command gating | Remove UMA *assumptions* so the runtime can place memory correctly |
+| **leonida runtime** (Rust source, we build it) | Bigger/smarter card budget; per-page detile instead of whole-texture; track directly-indexed views; move APU texture-compute to GPU compute; keep CPU-only pools out of BAR-visible ranges | Remove UMA *costs* — the actual PCIe traffic |
+
+The in-binary patches make the game's requests *honest*; the runtime changes
+make those honest requests *cheap*. Neither alone breaks the 10–15 fps wall.
+
+## 6. First patch candidates (from the inventory)
+
+Ordered by leverage/risk:
+
+1. **`D3D12ConfigureVirtualMemoryX` @ `0x141e1cfe0`** — single site; retarget its
+   descriptor to a discrete two-arena configuration. Highest leverage, one patch.
+2. **The five `0x20406000` pool sites** (`0x141e8659e`, `…5d0`, `…600`, `…630`,
+   `…66c`) — same-shape loop, likely the streamed-texture arena; drop the
+   GPU-reachable bit if leonida stages them (it does) so they can live in plain
+   host RAM outside BAR pressure.
+3. **`XMemTransferMemory`** — one site; gate behind a runtime residency query
+   (no-op when the page is already where the game thinks it is).
+4. **APU enqueue sites** (`0x1400483d5`, `0x144ee9978`, `0x144f2092d`,
+   `0x144f20bb8`) — *not* in-binary: implement as GPU compute in leonida
+   (command types 1/2/5 from the texture-computer setup).
+
+Each gets an `expect` byte sequence from v1.0.2.1 before it enters
+`patches/*.json` (§2 pipeline). The 32-bit-address site (`flags=0x7`,
+`0x141e8649a`) is **excluded** — ray-tracing structures must stay low.
+
+## 7. Open items
+
+- [x] Call-site inventory + classification → [xmem-call-sites.md](xmem-call-sites.md)
+- [ ] Resolve containing functions for the 74 sites (add `FunctionManager` lookup to `XMemCallSites.java`; re-run on existing project DB — cheap)
+- [ ] First patch candidate list with `expect` bytes (§6 items 1–3)
+- [ ] leonida card-budget experiment: raise budget, measure fps + VRAM high-water at a fixed spot (measurement contract §4)
 - [ ] Runtime-layer interface our patches assume (arena placement API, residency state queries) — must match what we actually build in Phase 1 of pc-port-landscape.md §5
