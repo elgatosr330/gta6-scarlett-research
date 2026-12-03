@@ -55,7 +55,7 @@ if (!blob_length && blob)
 
 So on this stack the host pipeline library **never exists**: no `host-pipelines.bin`, no `early-pipelines.txt`, nothing stored in play (`added` stays 0, the end-of-run save silently early-returns), and `warm`'s automatic store step (`store_in_library`) finds an empty early-list and does nothing. The game therefore always starts from zero host pipelines; only the driver's on-disk cache (filled by `warm --make`) helps — which is why this run was better, and matches leonida's own source note that "the precompile left its pipelines to the driver's own cache on disk, and the game's runs did not take them from it" (their fix was exactly the library store path, dead here).
 
-**Fix (applied 2026-12-03):** `open()` now passes a true null pointer for an empty blob and logs the HRESULT if creation fails. Rebuild + deploy in progress; after that the full persistence chain works:
+**Fix (applied, built and deployed 2026-12-03 01:25):** `open()` now passes a true null pointer for an empty blob through the raw D3D12 device vtable (windows-rs's binding only accepts byte slices) and logs the HRESULT if creation fails. The previous binary is kept as `leonida.exe.bak-pre-libfix-20261203` beside it; after this deploy the full persistence chain works:
 
 1. Game run (v9) → every on-demand pipeline is stored in the in-memory library → **clean exit writes `host-pipelines.bin` + `early-pipelines.txt`** (`save_pipeline_cache()` at teardown; the 256 MB in-play gate only defers, never cancels, this write).
    - ⚠️ The end-of-run serialise of a large library can take minutes — **do not kill the process while it is shutting down**.
