@@ -5,7 +5,7 @@
 #
 # Based on mandy/ProjectLeonida play-nvidia.ps1 "speed set" + our Wine DXGI fixes.
 
-export PATH="/home/cj/leonida-tools/binwrap:$PATH"
+export PATH="$HOME/leonida-tools/binwrap:$PATH"
 export WINEDLLOVERRIDES=dxgi=n
 
 # === VRAM Budget Tuning (Wine reports ~1.6 GB budget; GPU has 16 GB) ===
@@ -55,12 +55,10 @@ export LEONIDA_JOIN_COPIES=1
 # Speeds up CPU-side buffer landing with parallel threads.
 export LEONIDA_WIDE_MERGE=1
 
-# === Copy-back elision: skip PCIe copy-back for GPU-only buffers ===
-# Saves 31-38 ms/frame on submitting thread. Safe: sticky demotion if CPU reads detected.
-export LEONIDA_COPYBACK_ELIDE=1
+# NOTE: COPYBACK_ELIDE removed — causes black screen (elides the copy that puts pixels on display)
 
 # === Ray tracing off (saves 60-91 ms/frame per mandy measurements) ===
-RT_HASHES_FILE="/home/cj/tools/mandy/d3d12/scripts/rt_off_hashes.txt"
+RT_HASHES_FILE="$HOME/tools/mandy/d3d12/scripts/rt_off_hashes.txt"
 if [ -f "$RT_HASHES_FILE" ]; then
     export LEONIDA_SKIP_PIPELINES=$(cat "$RT_HASHES_FILE")
 fi
@@ -75,9 +73,9 @@ echo "Card windows: ${LEONIDA_CARD_WINDOWS_MB} MB | Windows BAR: ${LEONIDA_WINDO
 echo "RT off: $([ -n "$LEONIDA_SKIP_PIPELINES" ] && echo 'YES ('$(echo "$LEONIDA_SKIP_PIPELINES" | tr ',' '\n' | wc -l)' shaders)' || echo 'NO')"
 echo "========================="
 
-cd /home/cj/tools/mandy/scripts
-GAME="${1:-/home/cj/Documents/Grand Theft Auto VI/GTA6.Xbox.v1.0.2.1-CYBERLEEK/game_scarlett_patched.exe}"
-LOG="/home/cj/leonida-tools/game_run_tuned.log"
+cd "$HOME/tools/mandy/scripts"
+GAME="${1:-$HOME/Documents/Grand Theft Auto VI/GTA6.Xbox.v1.0.2.1-CYBERLEEK/game_scarlett_patched.exe}"
+LOG="$HOME/leonida-tools/game_run_tuned.log"
 
 nohup ./play-linux.sh "$GAME" > "$LOG" 2>&1 </dev/null &
 echo "Launched: $GAME (pid: $!)"
