@@ -39,9 +39,11 @@ export LEONIDA_CARD_WINDOWS_MB=2048
 export LEONIDA_WINDOWS_BAR_MB=4096
 
 # === Async submission: leonida's worker threads do replay + vkQueueSubmit, not the game's thread ===
-# v4 FIX: old name LEONIDA_ASYNC_SUBMIT was a dead var; real one is LEONIDA_SUBMIT_ASYNC (default 0).
-# NVIDIA profile value from mandy docs (RTX 3060 Wine report): up to 4 batches queued per queue.
-export LEONIDA_SUBMIT_ASYNC=4
+# v8 CORRECTION (2026-12-03, verified in source): LEONIDA_SUBMIT_ASYNC was a DEAD var — no such
+# switch exists. The real one is LEONIDA_ASYNC_SUBMIT=1 (queue/behind.rs:810), and it turns on
+# AUTOMATICALLY when LEONIDA_THIN=1, provided the relay is at stage > 2 (play-linux.sh sets
+# RELAY=2 → late_stage()=3 ✓) and list cuts are on (default ✓). So THIN below enables both.
+# It was silently off in v4-v7; that is why our submit thread never left the title's thread.
 
 # === NVIDIA device profile (from mandy docs: Linux/Wine/NVIDIA + Proton/NVIDIA reports) ===
 # DEVICE_TYPE=6 = Series S: game renders at lower internal resolution than Series X default (7).
@@ -95,8 +97,115 @@ export LEONIDA_JOIN_COPIES=1
 # Speeds up CPU-side buffer landing with parallel threads.
 export LEONIDA_WIDE_MERGE=1
 
+# === v8: leonida's measured NVIDIA play-set, ported from d3d12/scripts/play-nvidia.ps1 (2026-12-03) ===
+# play-linux.sh only sets 16 of the ~45 switches in that profile; the rest were missing from our
+# launch entirely. Each line below is a maintainer-measured win (A/B, RTX 4060 Ti / RX 6800,
+# Series X) with its effect noted. Values are leonida's own launcher defaults.
+
+# --- Thin lists + async submission (the big structural one) ---
+# THIN=1: list calls recorded not executed; worker threads translate beside the title's.
+#   Measured: THIN=0 is WORSE (117.1 ms vs 95-104). Also auto-enables ASYNC_SUBMIT (relay on).
+export LEONIDA_THIN=1
+# 6 translating threads, not 8: the two idle ones cost 3.2 ms/frame of "woken, not running yet".
+#   Measured: -0.83/-0.94 ms median standing (RTX 4060 Ti).
+export LEONIDA_THIN_THREADS=6
+export LEONIDA_JOIN_PARTS=8
+
+# --- Per-frame copy/refresh path (submit-thread waits) ---
+# INDIRECT_BATCH=4: indirect batch stays open past a program when safe.
+#   Measured: -2.15 ms standing, -3.77 at setting 2 (RTX 4060 Ti, waterside save).
+export LEONIDA_INDIRECT_BATCH=4
+# INDEX_HEAP_SPANS: keep the buffer range of each host copy up to date as heap slots change.
+#   Measured: -4.8 ms median walking (RX 6800) — largest single win in the play set.
+export LEONIDA_INDEX_HEAP_SPANS=1
+# COPY_SCOPED: a title copy forgets only the ahead-refreshed copies it touches, not all.
+#   Measured: -2.2 ms median walking (RX 6800). (play-linux.sh already sets this; kept explicit.)
+export LEONIDA_COPY_SCOPED=1
+# RELAY_COPY: relay fetches come over the card's copy queue, not the draw queue.
+export LEONIDA_RELAY_COPY=1
+# FETCH_CHECK: copy-backs caught half-written are fetched again (torn.rs).
+export LEONIDA_FETCH_CHECK=1
+# FILL_TITLE: a small fill of upload memory the title wrote goes on without waiting for flights.
+#   Measured: 75 ms pipeline-emptying waits every few frames → gone; -9 to -12 ms over moves.
+export LEONIDA_FILL_TITLE=1
+# WC_NO_BACK: what shaders write into host copies of write-combined memory (>=1 MiB) is not
+#   copied back — the title never reads such memory on the CPU. Measured: 91.0 → ~81 ms median.
+export LEONIDA_WC_NO_BACK=1
+# TEXTURE_HASH_BACKOFF: a texture hashed the same four turns running is hashed one turn in 16.
+#   Measured: -1.67/-0.76 ms median standing (RTX 4060 Ti).
+export LEONIDA_TEXTURE_HASH_BACKOFF=1
+# SECTION_MB=16: title pages in 16 MiB sections, not one section per gigabyte allocation.
+#   Measured: mapping-change holds 43.2 → 8.9 ms/frame; frame mean 111.6 → 94.4 walking.
+export LEONIDA_SECTION_MB=16
+# STORE_BESIDE=1: a faulting store of the title's is done beside the guard, block stays read-only.
+#   Measured: -0.56 standing @1440p, -2.36 @1080p, -1.7 walking (RTX 4060 Ti).
+export LEONIDA_STORE_BESIDE=1
+# PORT_GUARD=1 (renderer port #6): the write guards' one lock no longer serializes faults and
+#   refreshes; claim per 64 KiB block, planning runs beside it.
+#   Measured: -0.47 ± 0.18 ms median, submit thread -0.58 (RTX 4060 Ti, 147 phases).
+export LEONIDA_PORT_GUARD=1
+# PORT_DESCRIPTORS=1 (renderer port #2): title's descriptor stores report the slots they write;
+#   no per-frame scan of ~600,000 slots. Measured: -3.4 ms median walking (RX 6800).
+#   (play-linux.sh already sets this; kept explicit.)
+export LEONIDA_PORT_DESCRIPTORS=1
+# CARD_AWAKE=0: do NOT keep the card's clocks up between submissions — the card is 86-99% busy,
+#   there is no idle to wake, and the loop costs +2.1 ms standing (RTX 4060 Ti).
+export LEONIDA_CARD_AWAKE=0
+# PLACED_TITLE: a copy at its place into bytes no shader wrote lately is the title's own;
+#   what reads it in the same submission does not wait for every flight to land.
+export LEONIDA_PLACED_TITLE=1
+# QUICK_FIND_WINDOWS: asks for memory outside buffers remembered per thread (shadow.rs).
+#   Measured: -2.4/-0.9 ms median over world phases (RX 6800, two sessions).
+export LEONIDA_QUICK_FIND_WINDOWS=1
+# INDIRECT_WINDOW + WIDE_BACK + CARD_REHASH_RUNS: play-set companions (indirect window views,
+#   wide back copies, per-run card rehash). No standalone A/B in findings; part of the measured set.
+export LEONIDA_INDIRECT_WINDOW=1
+export LEONIDA_WIDE_BACK=1
+export LEONIDA_CARD_REHASH_RUNS=1
+# MAP_THREADS=1: mapping on one thread (the play-set value).
+export LEONIDA_MAP_THREADS=1
+# TITLE_PRIORITIES=0: do not raise the title's thread priorities (play-set value).
+export LEONIDA_TITLE_PRIORITIES=0
+# MEMORY_MAP=0: skip the diag build's 285,000-region address-space walk (1.06 s per 30 s).
+export LEONIDA_MEMORY_MAP=0
+# CARD_BUFFERS_MIN_KB=64: every title buffer >= 64 KiB gets its copy in card memory.
+#   Measured: 120.7 → 94.7 ms standing, card time 64.1 → 33.9 (RTX 4060 Ti).
+export LEONIDA_CARD_BUFFERS_MIN_KB=64
+
+# --- Picture-correctness switches from the same measured set (cheap; keep the picture right) ---
+export LEONIDA_ALIAS_DIRECT=1        # aliased-view copy goes texture→texture, not via buffer: -2.6 ms
+export LEONIDA_EARLY_DEPTH=1         # console early depth test kept in pixel programs
+export LEONIDA_SHOW_AFTER=1          # light stand-in stays on while rays are off (else shade black)
+export LEONIDA_AMBIENT=0.8           # what the title left is kept up to 2x the estimate
+export LEONIDA_REFLECT_MOST=0.5      # reflections no brighter than half the room's light
+export LEONIDA_AMBIENT_ALPHA=4       # glass/particle/dust light capped at 4x ambient
+export LEONIDA_STATIC_SAMPLERS_LINEAR='PS_Composite'  # tonemap grading tables read filtered (no banding)
+# PAIRED_FOR: the ~30 shader hashes leonida translates in the paired (32-lane) form — shadows,
+#   temporal resolves, decal defrag, particle emitters. Without it several passes are approximate
+#   on 32-wide subgroups (cap came out black; white blotches in defrag). Play-set value.
+export LEONIDA_PAIRED_FOR='ae0deeafe219c15c,407eca669212d400,18d957e62926ed3e,5e3dd99e0f067aee,57f1b81de55c2842,02384a60fda6f2d0,339d476c267c03c7,39998898c90889b2,c042a10ed3428758,c85cb6bc1cd8e2ad,c80d02ddc38ef279,be6ce5d849d51127,922e1d0ee1e19a85,1f1fbd86759b3da2,0ffd3b911e35e7d0,71883e40620a567a,3c9d23fa83d63d43,4031c6c05fa7ec48,bc76c37f9fa3672b,0a5ecfee6b79e13b,d3e5b737ea7cc150,55d2bce91ec9abcc,f8f712930c606707,40bc5fd052acfdf4,294e7cdd91ebd1f1,b7953a05b189dfc1,a53a7977fe762268,be14e72d86362031,0a5d4f9047b3dce4,8dd8d739047fe557,12b0005a30bc18a9,2620618869072a85,eb9a057a81d18c42,89ed0b981f99573c,b2711644ca5566cc,0903802745985664,ce2378e5e8711aad,136986812880cead,3c196d81eca7ff15,acf14a70f37fb012,f79824724d8e2daf,f0aa2b1e79275592,c4183d3cbee28e8e,2e92491c2ae5472b'
+# DRED=faults: device-removed data keeps only the faulting address (less bookkeeping).
+export LEONIDA_D3D12_DRED=faults
+
+# === Renderer ports NOT enabled (measured verdicts, findings.md 2026-11-27/29) ===
+# LEONIDA_PORT_CONSTANTS=1 — DO NOT ENABLE: 290 ms/frame (3.4 fps) on RTX 4060 Ti; 31,000
+#   CPU-side fills/frame read out of the in-place heap. Won on the AMD 7900 XTX box instead.
+# LEONIDA_PORT_JOURNAL=1 — no gain in leonida's A/B (83.7 vs 91.4 ms); off there, untested here.
+# LEONIDA_PORT_CBV=1 (+_PLACE) — NEVER MEASURED by leonida; AMD fork claims -4.7 ms (~22k fills).
+#   Next A/B candidate after the v8 set is validated (LEONIDA_AB=<s>,LEONIDA_PORT_CBV).
+
 # === Copy-back elision: DISABLED for now (testing without it) ===
 # export LEONIDA_COPYBACK_ELIDE=1
+
+# === v7: per-present refresh (PRIMARY FPS lever, from leonida source d3d12_vulkan_device.cpp:22832) ===
+# Default 0 = full refresh pass (writeback+mirror+shadows+flush+textures) on EVERY one of the
+# ~24 submissions per frame. =1 brings slot-133 shadows, title windows and geometry copies up to
+# date only on the first submission after each present. Tradeoff (per source comment): GPU reads
+# of those regions are up to a frame behind — "wrong pixels, nothing the title waits for".
+export LEONIDA_REFRESH_PER_FRAME=1
+# Second-round options if FPS is still low (stale-data tradeoffs, test one at a time):
+# export LEONIDA_REFRESH_MAPPED_TEXTURES=0   # skip mapped-texture page refresh on read
+# export LEONIDA_TEXTURE_PAGE_CHECK=0        # skip page-validity check before texture reads
 
 # === Ray tracing off (saves 60-91 ms/frame per mandy measurements) ===
 RT_HASHES_FILE="$HOME/tools/mandy/d3d12/scripts/rt_off_hashes.txt"
@@ -104,7 +213,7 @@ if [ -f "$RT_HASHES_FILE" ]; then
     export LEONIDA_SKIP_PIPELINES=$(cat "$RT_HASHES_FILE")
 fi
 
-echo "=== Tuned Launch (v4: NVIDIA profile + SUBMIT_ASYNC + Series-S device type) ==="
+echo "=== Tuned Launch (v8: full leonida NVIDIA play-set + THIN/async submit) ==="
 echo "GPU: RTX 5060 Ti (16 GB VRAM)"
 echo "Texture budget: ${LEONIDA_TEXTURE_BUDGET_MB} MB in VRAM"
 echo "Spare card: ${LEONIDA_SPARE_CARD_MB} MB"
