@@ -32,14 +32,16 @@ Status: **working prototype achieved** (2026-12-03). Game boots → account pick
 - `LEONIDA_TEXTURE_BUDGET_MB=10000`, `SPARE_CARD_MB=2048`, `CARD_WINDOWS_MB=2048`, `WINDOWS_BAR_MB=4096` (BAR1 fully mapped), `UPLOAD_AHEAD=1`, `SCRATCH_CARD=1`, `TEXTURE_NO_WAIT=1`, `JOIN_COPIES=1`, `WIDE_MERGE=1`, `AHEAD_SPLIT=1`.
 - RT off: `LEONIDA_SKIP_PIPELINES` with 1,034 ray-tracing pipeline hashes (saves 60–91 ms/frame per mandy measurements; nothing ray-traced is visible in the picture anyway).
 
-### Layer 4 — CPU-side per-frame overhead (next research target)
+### Layer 4 — CPU-side per-frame overhead (leonida side — NOW THE PRIMARY TARGET)
 Log signature: `preparing per frame, the submitting thread: ~41 ms asking the write watch ... ~216 ms in the lists' steps (refreshes ~167 ms ...)`. This is leonida's title-memory write tracking + GPU copy refresh — the structural cost of emulating unified memory on a discrete PC.
-- Knobs already maxed: COPY_SCOPED, JOIN_COPIES, WIDE_MERGE, AHEAD_SPLIT, TEXTURE_NO_WAIT.
-- Open questions for decompilation/patching work: which title code paths generate the highest write-watch traffic (shadow copies of 2,134 MB/frame in 368 ranges per log), and whether unified-memory assumptions (e.g., zero-copy CPU↔GPU access patterns) can be patched to reduce tracked writes.
+- Knobs already maxed: COPY_SCOPED, JOIN_COPIES, WIDE_MERGE, AHEAD_SPLIT, TEXTURE_NO_WAIT, SHADOW_GPU/JOIN (v6).
+- **Decompilation verdict** (`docs/decompilation/uma-memory-manager.md`): the game's XMem/UMA arenas are built once at startup and never touched per-frame — with all 23 game-side patches in effect, the steady-state shadow cost is driven by leonida's D3D12 write tracking, not by unified-memory arena emulation. Further game-binary patching of XMem paths has diminishing returns.
+- **New lever found in leonida source** (`runtime/shims/d3d12_vulkan_device.cpp:22832`): `LEONIDA_REFRESH_PER_FRAME`. Default 0 runs the full refresh pass (writeback + mirror + shadows + flush + textures) on **every one of the ~24 submissions per frame**; =1 does it only on the first submission after each present. Source-documented tradeoff: affected regions read up to a frame stale — "wrong pixels, nothing the title waits for". **Enabled in launch v7.**
+- Second-round knobs (same stale-data class, test one at a time if FPS is still low): `LEONIDA_REFRESH_MAPPED_TEXTURES=0` (skip mapped-texture page refresh on read), `LEONIDA_TEXTURE_PAGE_CHECK=0` (skip page-validity check before texture reads). Both in `launch_tuned.sh` as commented options.
 
 ### Layer 5 — Binary patches (game side)
-- Patches applied so far: 7 (see `patches/` notes) — display/input related, confirmed not causing crashes.
-- Candidates once stable: resolution/render-scale forcing if DEVICE_TYPE=6 is insufficient; disabling console-only features that cost PC cycles; reducing shadow/shader variant counts.
+- **Live set = all 23** (`patches/all-combined.json`): 5× arena GPU-reachable flag drops + XMemTransferMemory NOP + 17× PAGES_2M flag drops. Installed 2026-12-02; boot untested with the full set (known-good 6-patch backup: `game_scarlett_patched_6p_knowngood.exe` in game folder).
+- Candidates once stable: resolution/render-scale forcing if DEVICE_TYPE=6 is insufficient; P2/P3 from UMA decomp (`FUN_14004c030` page-alloc batching, dual-heap pool shrink) — lower priority per Layer 4 verdict.
 
 ## Known failure modes & fixes (this session)
 
@@ -54,7 +56,7 @@ Log signature: `preparing per frame, the submitting thread: ~41 ms asking the wr
 ## Reproduce
 
 ```sh
-bash /home/cj/leonida-tools/launch_tuned.sh   # v5: everything above
+bash /home/cj/leonida-tools/launch_tuned.sh   # v7: + REFRESH_PER_FRAME=1
 # account picker → Enter → world load (5–7 min first run, faster as cache warms)
 # log: /home/cj/leonida-tools/game_run_tuned.log
 ```
