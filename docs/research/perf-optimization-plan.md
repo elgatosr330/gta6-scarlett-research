@@ -270,6 +270,23 @@ processor-limited 24-thread PC extra helpers "may only take turns" — our regim
 time, so it may still pay. A kernel-side ceiling applies either way: `GetWriteWatch` takes per-VAD
 locks in the Windows kernel, so thread gains are bounded.
 
+**Guard coverage resolved (static read of watch.rs):** the open question — "does buffer memory ever
+enter `g.clean`, or does publish() skip it?" — answers **yes, on the very frame it is reported
+written**. Chain: a successful `GetWriteWatch` returns written pages → `guard()`'s loop runs them
+through `protect_run` → `protect_here`, whose `note()` closure inserts each successfully protected
+block into **both** `g.protected` and `g.clean` (watch.rs ~3420). Uncommitted holes are the other
+case: they fail VirtualProtect, land in `g.absent`, and get `g.held` when `known_holes()` &&
+placeholder — and `publish()` accepts `g.clean || g.held` (watch.rs 2080), so **held holes publish
+too**. Only foreign memory (title heap/code) is never guarded, never published. Consequence for the
+A/B: `published(start,end)` requires *all* blocks of a range published + no BESIDE (watch.rs 2228),
+so Port #8's win = every steady-state re-ask of a write-free range disappears after one ask — which
+is exactly the hole-heavy view ranges (`known_holes` docs: 1,125 of 1,530 asked view ranges have
+holes; holes are unprotectable, so they never hit the existing PROTECTED/guard fast path and were
+re-asked every frame). Ranges with real writes already skip the kernel via `PROTECTED.any` →
+guard() whole-clean fast path. **Revised prediction: watch count should drop substantially (the
+hole-range re-asks are the bulk of the 658), not "barely move"** — the unguarded-pool fallback
+(WIDE_HALF=1) is now a lower-probability branch.
+
 ### Layer 5 — Binary patches (game side)
 - **Live set = known-good 6** (`patches/all-combined.json`): 5× arena GPU-reachable flag drops + XMemTransferMemory NOP. The 17 PAGES_2M drops (batch 2) were removed after the full 23-patch exe crashed instantly at boot — `PAGES_2M` selects 64 KiB AWE page granularity in leonida's xmem emulation, so dropping it breaks the ~6 GB arena mapping (`0x1100200000`) → exception 0x80000003. See `patches/004-drop-pages-2m-batch2.json` (marked DO NOT USE) and `docs/decompilation/uma-memory-manager.md`. Live exe: `game_scarlett_patched.exe` (= known-good 6p, sha256 `5676a82899ee1a5e...`; backup `game_scarlett_patched_6p_knowngood.exe`). Boot-verified in prior sessions (reaches world load).
 - Candidates once stable: resolution/render-scale forcing if DEVICE_TYPE=6 is insufficient; P2/P3 from UMA decomp (`FUN_14004c030` page-alloc batching, dual-heap pool shrink) — lower priority per Layer 4 verdict.
