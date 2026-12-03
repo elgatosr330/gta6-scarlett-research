@@ -10,52 +10,95 @@ Calling convention used below: `XMemVirtualAlloc(base=RCX, size=RDX, kind=R8, fl
 ### The game's unified-memory architecture in one picture
 
 ```
-D3D12XboxCreateDevice (1 site) ──► D3D12ConfigureVirtualMemoryX (1 site @ 0x141e1cfe0)
+D3D12XboxCreateDevice (1 site) ──► D3D12ConfigureVirtualMemoryX (1 site @ 0x141e1cfe0,
+                                          in FUN_141e1cf60 — the VM setup function)
                                           │
         23 × XMemVirtualAlloc             ▼   reserves the title's "virtual memory"
-        (big pools, mostly RESERVE +      as one address space the CPU and GPU both
-         64 KiB pages; sizes up to 20 MB) index — the UMA assumption
+        (big pools; mostly RESERVE +      as one address space CPU and GPU both index
+         64 KiB pages)                    — the UMA assumption. 13 of the 23 sites live in
+                                          FUN_141e86440 (the big pool allocator)
                                           │
         residency engine:                ▼
-          12 × XMemMapPhysicalPages     physical pages are mapped/unmapped into the
-           2 × XMemMapPhysicalPagesScatter reserved regions per frame as content is
-           4 × XMemAllocatePhysicalPages streamed in/out (this is the per-frame traffic
-           3 × XMemFreePhysicalPages    a discrete port pays for)
+          12 × XMemMapPhysicalPages     physical pages mapped/unmapped into the reserved
+           2 × XMemMapPhysicalPagesScatter regions per frame as content streams in/out —
+           4 × XMemAllocatePhysicalPages the per-frame traffic a discrete port pays for.
+           3 × XMemFreePhysicalPages   (init cluster: FUN_141e1cf60)
                                           │
         APU offload:                     ▼
-          4 × XApuEnqueueCommand         texture-compression work queued to the Series X
-          4 × XGCreateTextureComputer    APU (command types seen: 1, 2, 5); on PC this is
-          2 × XGSuggestSwizzleMode       emulated — a patch target for GPU compute
+          4 × XApuEnqueueCommand         texture-compression work queued to the Series X APU
+          4 × XGCreateTextureComputer    (command types seen: 1, 2, 5); emulated on PC —
+          2 × XGSuggestSwizzleMode       a patch target for GPU compute
 ```
+
+### Caller-function clusters (38 distinct functions hold the 74 sites)
+
+| Caller function | Sites | What it is (from site mix) |
+|---|---|---|
+| `FUN_141e86440` | 13 | big pool allocator — 13× XMemVirtualAlloc incl. the five same-shape `0x20406000` loop sites + the only 32-bit-address request (`flags=0x7`) → likely the streamed-texture arena |
+| `FUN_141e1cf60` | 7 | VM setup — D3D12ConfigureVirtualMemoryX + XMemAllocatePhysicalPages init cluster (7 sites) |
+| `FUN_141e6c110` | 7 | second pool group — 7× XMemVirtualAlloc, all `kind=0x20402000` RESERVE+64K |
+| `FUN_142473090` | 5 | allocator helper — 5 sites (XMemAlloc/XMemFree pairs) |
+| `FUN_142215fd0` | 4 | physical-page mapper — 4× XMemMapPhysicalPages |
+| `FUN_142474500` | 3 | — |
+| `FUN_142478440` | 2 | — |
+| `FUN_144eaa840` | 2 | — |
+| `FUN_141d6e620` | 2 | — |
+| `FUN_1455ac630` | 1 | — |
+| `FUN_14247fc40` | 1 | — |
+| `FUN_1443aee50` | 1 | — |
+| `FUN_1443ae920` | 1 | — |
+| `FUN_140048390` | 1 | — |
+| `FUN_144ee9920` | 1 | — |
+| `FUN_144f20900` | 1 | — |
+| `FUN_144f20ad0` | 1 | — |
+| `FUN_145121980` | 1 | — |
+| `FUN_1416f7100` | 1 | — |
+| `FUN_140979c40` | 1 | — |
+| `FUN_1403441f0` | 1 | — |
+| `FUN_144ecc940` | 1 | — |
+| `FUN_140c4b030` | 1 | — |
+| `FUN_141d6bdf0` | 1 | — |
+| `FUN_145b52510` | 1 | — |
+| `FUN_1422163d0` | 1 | — |
+| `FUN_145eb2780` | 1 | — |
+| `FUN_1443ae950` | 1 | — |
+| `FUN_1443ae9e0` | 1 | — |
+| `UNRESOLVED` | 1 | — |
+| `FUN_142216940` | 1 | — |
+| `FUN_142474660` | 1 | — |
+| `FUN_140b18dc0` | 1 | — |
+| `FUN_140f2c470` | 1 | — |
+| `FUN_14193de10` | 1 | — |
+| `FUN_142216390` | 1 | — |
+| `FUN_145eb1fa0` | 1 | — |
+| `FUN_145ba6c10` | 1 | — |
 
 ### Findings per patch category (see [uma-patch-plan.md](uma-patch-plan.md))
 
 - **3.1 Allocation flags.** All 23 `XMemVirtualAlloc` sites use the GPU-reachable pool bit
   (`0x20000000`) — on a discrete machine only the *sampled* subsets need it. The five
   `0x20406000` sites (RESERVE|COMMIT|0x4000 + 64K) at `0x141e8659e…0x141e8666c` are a tight
-  loop of same-shape allocations: one pool, likely the streamed-texture arena. The single
-  `flags=0x7` site (`0x141e8649a`) is the only **32-bit-address** request in the set — it must
-  stay low (BVH/ray-tracing constraint).
+  loop inside one function (`FUN_141e86440`): one pool, likely the streamed-texture arena.
+  The single `flags=0x7` site (`0x141e8649a`) is the only **32-bit-address** request in the set —
+  it must stay low (BVH/ray-tracing constraint).
 - **3.2 Transfer traffic.** The physical-page path (21 sites total) *is* the game's residency
   engine; on Xbox it moves pages between pools, under leonida it becomes placeholder
   replacement in host RAM. Patching these in-binary is high-risk/low-value — the better lever
   is the runtime layer (leonida), which already detiles+stages textures into VRAM with a card
-  budget (§4 of the patch plan). `XMemTransferMemory` has exactly **1** call site
-  (`0x…`, see table) — cheap to gate.
-- **3.3 VM configuration.** Single site at `0x141e1cfe0`; its arguments are built just above
-  (window shows the descriptor being filled). Redirecting this one call into a
+  budget (§5 of the patch plan). `XMemTransferMemory` has exactly **1** call site — cheap to gate.
+- **3.3 VM configuration.** Single site at `0x141e1cfe0` in `FUN_141e1cf60`; its descriptor is
+  filled just above (window shows the store). Redirecting this one call into a
   discrete-appropriate configuration is the highest-leverage single in-binary patch.
 - **3.4 APU paths.** Four enqueue sites all load the same global handle `DAT_149ae8960`
   (one variant uses `DAT_149ae98a8`) and build a small command struct on the stack
-  (`[RDX]=type`, `[RDX+4]=handle-field from [RCX+0x5b58]`). Command types 1/2/5 map to the
+  (`[RDX]=type`, `[RDX+4]=field from [RCX+0x5b58]`). Command types 1/2/5 map to the
   texture-computer work `XGCreateTextureComputer` sets up. Emulating these as GPU compute
   (or skipping lossless ones) is a leonida-side change, not an in-binary one.
 
 ### Caveats
 
-- Function names are unresolved (`?(function unresolved)`): the extractor records the site
-  address but not its containing function — follow-up: add `FunctionManager` lookup to
-  `XMemCallSites.java` and re-run (project DB already exists; cheap).
+- Caller functions are Ghidra auto-names (`FUN_*`); the extractor records name + entry point
+  per site. Renaming them (e.g. `pool_alloc_big`, `vm_setup`) is a follow-up once behavior is confirmed.
 - The 24-instruction windows stop at control flow, so some argument loads (sizes) are outside
   the window; sizes noted where visible (64 KiB @ `0x1424786b9`, 20 MiB @ `0x145ba6c30`).
 - `XboxBvhBuilder.dll` imports have **zero** call sites in this exe: the BVH builder is used
@@ -104,7 +147,7 @@ D3D12XboxCreateDevice (1 site) ──► D3D12ConfigureVirtualMemoryX (1 site @ 
 
 Import stub at RVA `0x145f3fcc0`.
 
-- **site @ `0x00014193e220`** in `?(function unresolved)`
+- **site @ `0x00014193e220`** in `FUN_14193de10` (entry `0x00014193de10`)
   - `0x00014193e204` MOV R9D,0x283
   - `0x00014193e20a` XOR ECX,ECX
   - `0x00014193e20c` MOV RDX,R8
@@ -112,7 +155,7 @@ Import stub at RVA `0x145f3fcc0`.
   - `0x00014193e212` MOV R8D,0x20003000
   - `0x00014193e218` MOV dword ptr [RSP + 0x20],0x2004
 
-- **site @ `0x0001422163ad`** in `?(function unresolved)`
+- **site @ `0x0001422163ad`** in `FUN_142216390` (entry `0x000142216390`)
   - `0x000142216390` SUB RSP,0x28
   - `0x000142216394` MOV RDX,RCX
   - `0x000142216397` MOV R9D,0x21
@@ -120,21 +163,21 @@ Import stub at RVA `0x145f3fcc0`.
   - `0x00014221639f` MOV R8D,0x20402000
   - `0x0001422163a5` MOV dword ptr [RSP + 0x20],0x4
 
-- **site @ `0x0001424786b9`** in `?(function unresolved)`
+- **site @ `0x0001424786b9`** in `FUN_142478440` (entry `0x000142478440`)
   - `0x00014247869e` MOV EDX,0x10000
   - `0x0001424786a3` MOV R9D,0x283
   - `0x0001424786a9` XOR ECX,ECX
   - `0x0001424786ab` MOV R8D,0x20401000
   - `0x0001424786b1` MOV dword ptr [RSP + 0x20],0x42404
 
-- **site @ `0x000141e6c1a6`** in `?(function unresolved)`
+- **site @ `0x000141e6c1a6`** in `FUN_141e6c110` (entry `0x000141e6c110`)
   - `0x000141e6c18d` MOV R9D,0x21
   - `0x000141e6c193` XOR ECX,ECX
   - `0x000141e6c195` MOV RDX,RDI
   - `0x000141e6c198` MOV R8D,0x20402000
   - `0x000141e6c19e` MOV dword ptr [RSP + 0x20],0x4
 
-- **site @ `0x000141e6c1cb`** in `?(function unresolved)`
+- **site @ `0x000141e6c1cb`** in `FUN_141e6c110` (entry `0x000141e6c110`)
   - `0x000141e6c1ab` MOV R9D,0x3
   - `0x000141e6c1b1` XOR ECX,ECX
   - `0x000141e6c1b3` MOV RDX,RDI
@@ -142,21 +185,21 @@ Import stub at RVA `0x145f3fcc0`.
   - `0x000141e6c1bc` MOV qword ptr [0x149e1dac0],RAX  → DAT_149e1dac0
   - `0x000141e6c1c3` MOV dword ptr [RSP + 0x20],0x801
 
-- **site @ `0x000141e6c273`** in `?(function unresolved)`
+- **site @ `0x000141e6c273`** in `FUN_141e6c110` (entry `0x000141e6c110`)
   - `0x000141e6c256` MOV RDX,qword ptr [0x1471bfac8]  → DAT_1471bfac8
   - `0x000141e6c25d` MOV R9D,0x23
   - `0x000141e6c263` XOR ECX,ECX
   - `0x000141e6c265` MOV R8D,0x20402000
   - `0x000141e6c26b` MOV dword ptr [RSP + 0x20],0x2004
 
-- **site @ `0x000141e6c451`** in `?(function unresolved)`
+- **site @ `0x000141e6c451`** in `FUN_141e6c110` (entry `0x000141e6c110`)
   - `0x000141e6c434` MOV RDX,qword ptr [0x149e1dac8]  → DAT_149e1dac8
   - `0x000141e6c43b` MOV R9D,0x23
   - `0x000141e6c441` XOR ECX,ECX
   - `0x000141e6c443` MOV R8D,0x20402000
   - `0x000141e6c449` MOV dword ptr [RSP + 0x20],0x2004
 
-- **site @ `0x000141e8649a`** in `?(function unresolved)`
+- **site @ `0x000141e8649a`** in `FUN_141e86440` (entry `0x000141e86440`)
   - `0x000141e86441` PUSH R15
   - `0x000141e86443` PUSH R14
   - `0x000141e86445` PUSH R13
@@ -182,7 +225,7 @@ Import stub at RVA `0x145f3fcc0`.
   - `0x000141e8648f` MOV dword ptr [RSP + 0x20],0x1
   - `0x000141e86497` XOR R15D,R15D
 
-- **site @ `0x000141e8659e`** in `?(function unresolved)`
+- **site @ `0x000141e8659e`** in `FUN_141e86440` (entry `0x000141e86440`)
   - `0x000141e86570` LEA RAX,[RBX + R13*0x1]
   - `0x000141e86574` MOV qword ptr [RBP + 0x8],RAX
   - `0x000141e86578` MOV qword ptr [0x1475df150],RAX  → DAT_1475df150
@@ -193,7 +236,7 @@ Import stub at RVA `0x145f3fcc0`.
   - `0x000141e86590` MOV R8D,0x20406000
   - `0x000141e86596` MOV dword ptr [RSP + 0x20],0x1004
 
-- **site @ `0x000141e865d0`** in `?(function unresolved)`
+- **site @ `0x000141e865d0`** in `FUN_141e86440` (entry `0x000141e86440`)
   - `0x000141e865b0` SUB RSP,0x30
   - `0x000141e865b4` MOV RCX,qword ptr [RBP]
   - `0x000141e865b8` MOV RDX,qword ptr [RBP + 0x10]
@@ -201,7 +244,7 @@ Import stub at RVA `0x145f3fcc0`.
   - `0x000141e865c2` MOV R8D,0x20406000
   - `0x000141e865c8` MOV dword ptr [RSP + 0x20],0x1404
 
-- **site @ `0x000141e86600`** in `?(function unresolved)`
+- **site @ `0x000141e86600`** in `FUN_141e86440` (entry `0x000141e86440`)
   - `0x000141e865e2` SUB RSP,0x30
   - `0x000141e865e6` MOV R9D,0x27
   - `0x000141e865ec` MOV RCX,R15
@@ -209,7 +252,7 @@ Import stub at RVA `0x145f3fcc0`.
   - `0x000141e865f2` MOV R8D,0x20406000
   - `0x000141e865f8` MOV dword ptr [RSP + 0x20],0x8404
 
-- **site @ `0x000141e86630`** in `?(function unresolved)`
+- **site @ `0x000141e86630`** in `FUN_141e86440` (entry `0x000141e86440`)
   - `0x000141e86612` SUB RSP,0x30
   - `0x000141e86616` MOV R9D,0x27
   - `0x000141e8661c` MOV RCX,RBX
@@ -217,7 +260,7 @@ Import stub at RVA `0x145f3fcc0`.
   - `0x000141e86622` MOV R8D,0x20406000
   - `0x000141e86628` MOV dword ptr [RSP + 0x20],0x2404
 
-- **site @ `0x000141e8666c`** in `?(function unresolved)`
+- **site @ `0x000141e8666c`** in `FUN_141e86440` (entry `0x000141e86440`)
   - `0x000141e86642` MOV qword ptr [RBP + -0x30],RBX
   - `0x000141e86646` SUB RSP,0x30
   - `0x000141e8664a` MOV RBX,qword ptr [RBP + 0x80]
@@ -227,7 +270,7 @@ Import stub at RVA `0x145f3fcc0`.
   - `0x000141e86661` MOV dword ptr [RSP + 0x20],0x2004
   - `0x000141e86669` MOV RDX,RBX
 
-- **site @ `0x000141d6e64f`** in `?(function unresolved)`
+- **site @ `0x000141d6e64f`** in `FUN_141d6e620` (entry `0x000141d6e620`)
   - `0x000141d6e620` PUSH RSI
   - `0x000141d6e621` PUSH RBX
   - `0x000141d6e622` SUB RSP,0x28
@@ -240,7 +283,7 @@ Import stub at RVA `0x145f3fcc0`.
   - `0x000141d6e63c` MOV qword ptr [0x14abce1c0],0x0  → DAT_14abce1c0
   - `0x000141d6e647` MOV dword ptr [RSP + 0x20],0x4
 
-- **site @ `0x000141d6e67a`** in `?(function unresolved)`
+- **site @ `0x000141d6e67a`** in `FUN_141d6e620` (entry `0x000141d6e620`)
   - `0x000141d6e65e` MOV RDX,RSI
   - `0x000141d6e661` MOV R9D,0x181
   - `0x000141d6e667` XOR ECX,ECX
@@ -248,7 +291,7 @@ Import stub at RVA `0x145f3fcc0`.
   - `0x000141d6e66f` MOV dword ptr [RSP + 0x20],0x4
   - `0x000141d6e677` MOV RSI,RAX
 
-- **site @ `0x000141e1d00a`** in `?(function unresolved)`
+- **site @ `0x000141e1d00a`** in `FUN_141e1cf60` (entry `0x000141e1cf60`)
   - `0x000141e1cfe9` INT3
   - `0x000141e1cfea` MOV R9D,0x21
   - `0x000141e1cff0` XOR ECX,ECX
@@ -257,7 +300,7 @@ Import stub at RVA `0x145f3fcc0`.
   - `0x000141e1cffb` MOV qword ptr [0x1471bf980],RSI  → DAT_1471bf980
   - `0x000141e1d002` MOV dword ptr [RSP + 0x20],0x4
 
-- **site @ `0x000141e1d039`** in `?(function unresolved)`
+- **site @ `0x000141e1d039`** in `FUN_141e1cf60` (entry `0x000141e1cf60`)
   - `0x000141e1d01b` INT3
   - `0x000141e1d01c` MOV RDX,qword ptr [0x1471bf980]  → DAT_1471bf980
   - `0x000141e1d023` MOV R9D,0x3
@@ -265,7 +308,7 @@ Import stub at RVA `0x145f3fcc0`.
   - `0x000141e1d02b` MOV R8D,0x20402000
   - `0x000141e1d031` MOV dword ptr [RSP + 0x20],0x801
 
-- **site @ `0x000145eb1fbd`** in `?(function unresolved)`
+- **site @ `0x000145eb1fbd`** in `FUN_145eb1fa0` (entry `0x000145eb1fa0`)
   - `0x000145eb1fa0` SUB RSP,0x28
   - `0x000145eb1fa4` MOV RDX,RCX
   - `0x000145eb1fa7` MOV R9D,0x23
@@ -273,7 +316,7 @@ Import stub at RVA `0x145f3fcc0`.
   - `0x000145eb1faf` MOV R8D,0x20402000
   - `0x000145eb1fb5` MOV dword ptr [RSP + 0x20],0x2404
 
-- **site @ `0x000145ba6c30`** in `?(function unresolved)`
+- **site @ `0x000145ba6c30`** in `FUN_145ba6c10` (entry `0x000145ba6c10`)
   - `0x000145ba6c10` PUSH RSI
   - `0x000145ba6c11` SUB RSP,0x30
   - `0x000145ba6c15` MOV EDX,0x1400000
@@ -282,7 +325,7 @@ Import stub at RVA `0x145f3fcc0`.
   - `0x000145ba6c22` MOV R8D,0x20403000
   - `0x000145ba6c28` MOV dword ptr [RSP + 0x20],0x4
 
-- **site @ `0x000141e1d181`** in `?(function unresolved)`
+- **site @ `0x000141e1d181`** in `FUN_141e1cf60` (entry `0x000141e1cf60`)
   - `0x000141e1d160` INT3
   - `0x000141e1d168` MOV R9D,0x183
   - `0x000141e1d16e` XOR ECX,ECX
@@ -290,7 +333,7 @@ Import stub at RVA `0x145f3fcc0`.
   - `0x000141e1d173` MOV R8D,0x20003000
   - `0x000141e1d179` MOV dword ptr [RSP + 0x20],0x22004
 
-- **site @ `0x000141e1d288`** in `?(function unresolved)`
+- **site @ `0x000141e1d288`** in `FUN_141e1cf60` (entry `0x000141e1cf60`)
   - `0x000141e1d267` INT3
   - `0x000141e1d26f` MOV R9D,0x183
   - `0x000141e1d275` XOR ECX,ECX
@@ -298,7 +341,7 @@ Import stub at RVA `0x145f3fcc0`.
   - `0x000141e1d27a` MOV R8D,0x20003000
   - `0x000141e1d280` MOV dword ptr [RSP + 0x20],0x22004
 
-- **site @ `0x000141e1d369`** in `?(function unresolved)`
+- **site @ `0x000141e1d369`** in `FUN_141e1cf60` (entry `0x000141e1cf60`)
   - `0x000141e1d348` INT3
   - `0x000141e1d350` MOV R9D,0x183
   - `0x000141e1d356` XOR ECX,ECX
@@ -306,7 +349,7 @@ Import stub at RVA `0x145f3fcc0`.
   - `0x000141e1d35b` MOV R8D,0x20003000
   - `0x000141e1d361` MOV dword ptr [RSP + 0x20],0x22004
 
-- **site @ `0x000141e1d4d6`** in `?(function unresolved)`
+- **site @ `0x000141e1d4d6`** in `FUN_141e1cf60` (entry `0x000141e1cf60`)
   - `0x000141e1d4b5` INT3
   - `0x000141e1d4bd` MOV R9D,0x283
   - `0x000141e1d4c3` XOR ECX,ECX
@@ -318,7 +361,7 @@ Import stub at RVA `0x145f3fcc0`.
 
 Import stub at RVA `0x145f3fce0`.
 
-- **site @ `0x000142216a1d`** in `?(function unresolved)`
+- **site @ `0x000142216a1d`** in `FUN_142216940` (entry `0x000142216940`)
   - `0x0001422169e7` MOVZX EAX,word ptr [0x1471b6408]  → DAT_1471b6408
   - `0x0001422169ee` ADD R14,0x8
   - `0x0001422169f2` LEA R8,[RSP + 0x20]
@@ -332,18 +375,18 @@ Import stub at RVA `0x145f3fce0`.
   - `0x000142216a17` MOV RCX,RSI
   - `0x000142216a1a` MOV qword ptr [R8],RAX
 
-- **site @ `0x000141e6c295`** in `?(function unresolved)`
+- **site @ `0x000141e6c295`** in `FUN_141e6c110` (entry `0x000141e6c110`)
   - `0x000141e6c284` INT3
   - `0x000141e6c28c` MOV RCX,RAX
   - `0x000141e6c28f` MOV RDX,RSI
   - `0x000141e6c292` MOV R8,RDI
 
-- **site @ `0x000141e86738`** in `?(function unresolved)`
+- **site @ `0x000141e86738`** in `FUN_141e86440` (entry `0x000141e86440`)
   - `0x000141e8672e` MOV RCX,qword ptr [RBP + -0x30]
   - `0x000141e86732` MOV RDX,R13
   - `0x000141e86735` MOV R8,R12
 
-- **site @ `0x000141e86760`** in `?(function unresolved)`
+- **site @ `0x000141e86760`** in `FUN_141e86440` (entry `0x000141e86440`)
   - `0x000141e8674a` LEA RDI,[R12 + R13*0x8]
   - `0x000141e8674e` SUB RSP,0x20
   - `0x000141e86752` MOV RBX,qword ptr [RBP + -0x28]
@@ -351,14 +394,14 @@ Import stub at RVA `0x145f3fce0`.
   - `0x000141e8675a` MOV R8,RDI
   - `0x000141e8675d` MOV RDX,RBX
 
-- **site @ `0x000141e86784`** in `?(function unresolved)`
+- **site @ `0x000141e86784`** in `FUN_141e86440` (entry `0x000141e86440`)
   - `0x000141e86772` LEA RDI,[RDI + RBX*0x8]
   - `0x000141e86776` SUB RSP,0x20
   - `0x000141e8677a` MOV RCX,qword ptr [RBP + -0x8]
   - `0x000141e8677e` MOV RDX,R14
   - `0x000141e86781` MOV R8,RDI
 
-- **site @ `0x000141e867ac`** in `?(function unresolved)`
+- **site @ `0x000141e867ac`** in `FUN_141e86440` (entry `0x000141e86440`)
   - `0x000141e86796` LEA RDI,[RDI + R14*0x8]
   - `0x000141e8679a` SUB RSP,0x20
   - `0x000141e8679e` MOV RBX,qword ptr [RBP + 0x10]
@@ -366,14 +409,14 @@ Import stub at RVA `0x145f3fce0`.
   - `0x000141e867a6` MOV R8,RDI
   - `0x000141e867a9` MOV RDX,RBX
 
-- **site @ `0x000141e867d1`** in `?(function unresolved)`
+- **site @ `0x000141e867d1`** in `FUN_141e86440` (entry `0x000141e86440`)
   - `0x000141e867be` LEA R8,[RDI + RBX*0x8]
   - `0x000141e867c2` SUB RSP,0x20
   - `0x000141e867c6` MOV RDI,qword ptr [RBP + -0x18]
   - `0x000141e867ca` MOV RDX,qword ptr [RBP + -0x20]
   - `0x000141e867ce` MOV RCX,RDI
 
-- **site @ `0x0001424730e9`** in `?(function unresolved)`
+- **site @ `0x0001424730e9`** in `FUN_142473090` (entry `0x000142473090`)
   - `0x0001424730b0` MOV R14,qword ptr [0x1475df178]  → DAT_1475df178
   - `0x0001424730b7` MOV RBX,qword ptr [0x1475df190]  → DAT_1475df190
   - `0x0001424730be` MOV RDI,qword ptr [0x1475df168]  → DAT_1475df168
@@ -386,22 +429,22 @@ Import stub at RVA `0x145f3fce0`.
   - `0x0001424730e2` SHR R15,0x10
   - `0x0001424730e6` MOV RDX,R14
 
-- **site @ `0x0001424730fb`** in `?(function unresolved)`
+- **site @ `0x0001424730fb`** in `FUN_142473090` (entry `0x000142473090`)
   - `0x0001424730ee` MOV RCX,qword ptr [0x1475df148]  → DAT_1475df148
   - `0x0001424730f5` MOV RDX,R15
   - `0x0001424730f8` XOR R8D,R8D
 
-- **site @ `0x00014247310d`** in `?(function unresolved)`
+- **site @ `0x00014247310d`** in `FUN_142473090` (entry `0x000142473090`)
   - `0x000142473100` MOV RCX,qword ptr [0x1475df140]  → DAT_1475df140
   - `0x000142473107` MOV RDX,RDI
   - `0x00014247310a` XOR R8D,R8D
 
-- **site @ `0x00014247311f`** in `?(function unresolved)`
+- **site @ `0x00014247311f`** in `FUN_142473090` (entry `0x000142473090`)
   - `0x000142473112` MOV RCX,qword ptr [0x1475df188]  → DAT_1475df188
   - `0x000142473119` MOV RDX,RBX
   - `0x00014247311c` XOR R8D,R8D
 
-- **site @ `0x000142474671`** in `?(function unresolved)`
+- **site @ `0x000142474671`** in `FUN_142474660` (entry `0x000142474660`)
   - `0x000142474660` SUB RSP,0x28
   - `0x000142474664` LEA R8,[RSP + 0x20]
   - `0x000142474669` MOV qword ptr [R8],RDX
@@ -411,7 +454,7 @@ Import stub at RVA `0x145f3fce0`.
 
 Import stub at RVA `0x145f40140`.
 
-- **site @ `0x0001400483d5`** in `?(function unresolved)`
+- **site @ `0x0001400483d5`** in `FUN_140048390` (entry `0x000140048390`)
   - `0x000140048390` PUSH RSI
   - `0x000140048391` SUB RSP,0x60
   - `0x000140048395` VXORPS XMM0,XMM0,XMM0
@@ -428,7 +471,7 @@ Import stub at RVA `0x145f40140`.
   - `0x0001400483ce` MOV qword ptr [RDX + 0x8],RAX
   - `0x0001400483d2` VZEROUPPER
 
-- **site @ `0x000144ee9978`** in `?(function unresolved)`
+- **site @ `0x000144ee9978`** in `FUN_144ee9920` (entry `0x000144ee9920`)
   - `0x000144ee9945` MOV RCX,qword ptr [0x149ae8960]  → DAT_149ae8960
   - `0x000144ee994c` VXORPS XMM0,XMM0,XMM0
   - `0x000144ee9950` LEA RDX,[RSP + 0x30]
@@ -441,7 +484,7 @@ Import stub at RVA `0x145f40140`.
   - `0x000144ee9972` MOV dword ptr [RDX + 0x18],ESI
   - `0x000144ee9975` VZEROUPPER
 
-- **site @ `0x000144f2092d`** in `?(function unresolved)`
+- **site @ `0x000144f2092d`** in `FUN_144f20900` (entry `0x000144f20900`)
   - `0x000144f20900` PUSH RSI
   - `0x000144f20901` SUB RSP,0x40
   - `0x000144f20905` LEA RDX,[RSP + 0x28]
@@ -453,7 +496,7 @@ Import stub at RVA `0x145f40140`.
   - `0x000144f20923` MOV dword ptr [RDX + 0x4],EAX
   - `0x000144f20926` MOV dword ptr [RDX + 0x8],0x0
 
-- **site @ `0x000144f20bb8`** in `?(function unresolved)`
+- **site @ `0x000144f20bb8`** in `FUN_144f20ad0` (entry `0x000144f20ad0`)
   - `0x000144f20b64` MOV RCX,qword ptr [0x149ae98a8]  → DAT_149ae98a8
   - `0x000144f20b6b` IMUL EAX,EAX,0x1e00
   - `0x000144f20b71` LEA RAX,[RCX + RAX*0x1 + 0x14000]
@@ -475,11 +518,11 @@ Import stub at RVA `0x145f40140`.
 
 Import stub at RVA `0x145f3ff40`.
 
-- **site @ `0x000145121a5e`** in `?(function unresolved)`
+- **site @ `0x000145121a5e`** in `FUN_145121980` (entry `0x000145121980`)
   - `0x000145121a56` LEA RDX,[RSP + 0x20]
   - `0x000145121a5b` MOV RCX,R15
 
-- **site @ `0x0001416f7141`** in `?(function unresolved)`
+- **site @ `0x0001416f7141`** in `FUN_1416f7100` (entry `0x0001416f7100`)
   - `0x0001416f7100` PUSH R15
   - `0x0001416f7102` PUSH R14
   - `0x0001416f7104` PUSH R13
@@ -500,11 +543,11 @@ Import stub at RVA `0x145f3ff40`.
   - `0x0001416f713a` VMOVUPS ymmword ptr [RCX],YMM0
   - `0x0001416f713e` VZEROUPPER
 
-- **site @ `0x000140979c75`** in `?(function unresolved)`
+- **site @ `0x000140979c75`** in `FUN_140979c40` (entry `0x000140979c40`)
   - `0x000140979c6e` LEA RDX,[RSI + 0x8]
   - `0x000140979c72` MOV RCX,RDI
 
-- **site @ `0x000140344235`** in `?(function unresolved)`
+- **site @ `0x000140344235`** in `FUN_1403441f0` (entry `0x0001403441f0`)
   - `0x00014034422a` LEA R15,[RSP + 0x40]
   - `0x00014034422f` MOV RCX,R14
   - `0x000140344232` MOV RDX,R15
@@ -513,7 +556,7 @@ Import stub at RVA `0x145f3ff40`.
 
 Import stub at RVA `0x145f3fcd0`.
 
-- **site @ `0x000142216493`** in `?(function unresolved)`
+- **site @ `0x000142216493`** in `FUN_1422163d0` (entry `0x0001422163d0`)
   - `0x00014221645f` LEA RCX,[RAX + RDI*0x8]
   - `0x000142216463` LEA RDX,[RSP + 0x28]
   - `0x000142216468` MOV R8,RAX
@@ -525,13 +568,13 @@ Import stub at RVA `0x145f3fcd0`.
   - `0x000142216487` MOV qword ptr [0x1471b6400],RCX  → DAT_1471b6400
   - `0x00014221648e` MOV ECX,0x180
 
-- **site @ `0x000141e6c22d`** in `?(function unresolved)`
+- **site @ `0x000141e6c22d`** in `FUN_141e6c110` (entry `0x000141e6c110`)
   - `0x000141e6c21f` MOV ECX,0x380
   - `0x000141e6c224` MOV RDX,RBX
   - `0x000141e6c227` MOV R8,RAX
   - `0x000141e6c22a` MOV RDI,RAX
 
-- **site @ `0x000141e866e4`** in `?(function unresolved)`
+- **site @ `0x000141e866e4`** in `FUN_141e86440` (entry `0x000141e86440`)
   - `0x000141e866c8` SUB RSP,RAX
   - `0x000141e866cb` MOV R12,RSP
   - `0x000141e866ce` LEA R15,[RBP + -0x40]
@@ -541,7 +584,7 @@ Import stub at RVA `0x145f3fcd0`.
   - `0x000141e866de` MOV RDX,R15
   - `0x000141e866e1` MOV R8,R12
 
-- **site @ `0x000145eb27a7`** in `?(function unresolved)`
+- **site @ `0x000145eb27a7`** in `FUN_145eb2780` (entry `0x000145eb2780`)
   - `0x000145eb2780` PUSH RSI
   - `0x000145eb2781` SUB RSP,0x30
   - `0x000145eb2785` MOV RSI,RCX
@@ -556,11 +599,11 @@ Import stub at RVA `0x145f3fcd0`.
 
 Import stub at RVA `0x145f3fd90`.
 
-- **site @ `0x000142474572`** in `?(function unresolved)`
+- **site @ `0x000142474572`** in `FUN_142474500` (entry `0x000142474500`)
   - `0x000142474566` MOV RDX,qword ptr [0x1475e7a08]  → DAT_1475e7a08
   - `0x00014247456d` MOV ECX,0x80
 
-- **site @ `0x000141d6be29`** in `?(function unresolved)`
+- **site @ `0x000141d6be29`** in `FUN_141d6bdf0` (entry `0x000141d6bdf0`)
   - `0x000141d6be05` MOV dword ptr [RCX + 0x498],0x60000
   - `0x000141d6be0f` XOR EBX,EBX
   - `0x000141d6be11` MOV EDX,0xf0814000
@@ -569,7 +612,7 @@ Import stub at RVA `0x145f3fd90`.
   - `0x000141d6be1e` CMP byte ptr [0x149aea508],0x0  → DAT_149aea508
   - `0x000141d6be25` CMOVZ RDX,RBX
 
-- **site @ `0x000145b52570`** in `?(function unresolved)`
+- **site @ `0x000145b52570`** in `FUN_145b52510` (entry `0x000145b52510`)
   - `0x000145b52558` XOR EAX,EAX
   - `0x000145b5255a` CMP byte ptr [0x149aea508],0x0  → DAT_149aea508
   - `0x000145b52561` MOV ECX,dword ptr [0x149aea510]  → DAT_149aea510
@@ -580,18 +623,18 @@ Import stub at RVA `0x145f3fd90`.
 
 Import stub at RVA `0x145f3fda0`.
 
-- **site @ `0x0001424745f8`** in `?(function unresolved)`
+- **site @ `0x0001424745f8`** in `FUN_142474500` (entry `0x000142474500`)
   - `0x0001424745ea` MOV RDX,qword ptr [0x1475e7a08]  → DAT_1475e7a08
   - `0x0001424745f1` MOV RCX,qword ptr [0x1475e7a00]  → DAT_1475e7a00
 
-- **site @ `0x0001443ae9a1`** in `?(function unresolved)`
+- **site @ `0x0001443ae9a1`** in `FUN_1443ae950` (entry `0x0001443ae950`)
   - `0x0001443ae988` XOR EAX,EAX
   - `0x0001443ae98a` CMP byte ptr [0x149aea508],0x0  → DAT_149aea508
   - `0x0001443ae991` MOV RCX,qword ptr [0x149aea500]  → DAT_149aea500
   - `0x0001443ae998` MOV EDX,0xf0814000
   - `0x0001443ae99d` CMOVZ RDX,RAX
 
-- **site @ `0x0001443ae9f7`** in `?(function unresolved)`
+- **site @ `0x0001443ae9f7`** in `FUN_1443ae9e0` (entry `0x0001443ae9e0`)
   - `0x0001443ae9e5` XOR EAX,EAX
   - `0x0001443ae9e7` CMP byte ptr [0x149aea508],0x0  → DAT_149aea508
   - `0x0001443ae9ee` MOV EDX,0xf0814000
@@ -601,14 +644,14 @@ Import stub at RVA `0x145f3fda0`.
 
 Import stub at RVA `0x145f3fd10`.
 
-- **site @ `0x000141e6c32d`** in `?(function unresolved)`
+- **site @ `0x000141e6c32d`** in `FUN_141e6c110` (entry `0x000141e6c110`)
   - `0x000141e6c32a` MOV RDX,RDI
 
-- **site @ `0x000141e868e2`** in `?(function unresolved)`
+- **site @ `0x000141e868e2`** in `FUN_141e86440` (entry `0x000141e86440`)
   - `0x000141e868db` SUB RSP,0x20
   - `0x000141e868df` MOV RDX,R12
 
-- **site @ `0x000142473133`** in `?(function unresolved)`
+- **site @ `0x000142473133`** in `FUN_142473090` (entry `0x000142473090`)
   - `0x000142473124` ADD RDI,RBX
   - `0x000142473127` ADD R14,R15
   - `0x00014247312a` MOV RDX,RSI
@@ -619,7 +662,7 @@ Import stub at RVA `0x145f3fd10`.
 
 Import stub at RVA `0x145f3fcf0`.
 
-- **site @ `0x000142216008`** in `?(function unresolved)`
+- **site @ `0x000142216008`** in `FUN_142215fd0` (entry `0x000142215fd0`)
   - `0x000142215fe0` INT3
   - `0x000142215fe1` VXORPS XMM0,XMM0,XMM0
   - `0x000142215fe5` LEA RDX,[RSP + 0xa0]
@@ -630,7 +673,7 @@ Import stub at RVA `0x145f3fcf0`.
   - `0x000142216001` VMOVUPS ymmword ptr [RDX],YMM0
   - `0x000142216005` VZEROUPPER
 
-- **site @ `0x000142216042`** in `?(function unresolved)`
+- **site @ `0x000142216042`** in `FUN_142215fd0` (entry `0x000142215fd0`)
   - `0x00014221601e` LEA RDX,[RSP + 0x20]
   - `0x000142216023` VXORPS XMM0,XMM0,XMM0
   - `0x000142216027` MOV ECX,0x2000000a
@@ -640,7 +683,7 @@ Import stub at RVA `0x145f3fcf0`.
   - `0x00014221603b` VMOVUPS ymmword ptr [RDX],YMM0
   - `0x00014221603f` VZEROUPPER
 
-- **site @ `0x00014247454e`** in `?(function unresolved)`
+- **site @ `0x00014247454e`** in `FUN_142474500` (entry `0x000142474500`)
   - `0x000142474541` LEA RDI,[RSP + 0x20]
   - `0x000142474546` MOV ECX,0x20000001
   - `0x00014247454b` MOV RDX,RDI
@@ -649,7 +692,7 @@ Import stub at RVA `0x145f3fcf0`.
 
 Import stub at RVA `0x145f3fdb0`.
 
-- **site @ `0x0001455ac80a`** in `?(function unresolved)`
+- **site @ `0x0001455ac80a`** in `FUN_1455ac630` (entry `0x0001455ac630`)
   - `0x0001455ac7f0` LEA RSI,[RBP + -0x60]
   - `0x0001455ac7f4` MOV qword ptr [RSI],0x0
   - `0x0001455ac7fb` SUB RSP,0x20
@@ -657,7 +700,7 @@ Import stub at RVA `0x145f3fdb0`.
   - `0x0001455ac803` LEA RCX,[RBP + -0x58]
   - `0x0001455ac807` MOV R8,RSI
 
-- **site @ `0x00014247fc80`** in `?(function unresolved)`
+- **site @ `0x00014247fc80`** in `FUN_14247fc40` (entry `0x00014247fc40`)
   - `0x00014247fc40` PUSH RSI
   - `0x00014247fc41` PUSH RDI
   - `0x00014247fc42` SUB RSP,0x68
@@ -680,22 +723,22 @@ Import stub at RVA `0x145f3fdb0`.
 
 Import stub at RVA `0x145f3ff50`.
 
-- **site @ `0x000144eccca2`** in `?(function unresolved)`
+- **site @ `0x000144eccca2`** in `FUN_144ecc940` (entry `0x000144ecc940`)
   - `0x000144eccc9d` XOR EDX,EDX
   - `0x000144eccc9f` MOV R8,RAX
 
-- **site @ `0x000140c4b3ce`** in `?(function unresolved)`
+- **site @ `0x000140c4b3ce`** in `FUN_140c4b030` (entry `0x000140c4b030`)
   - `0x000140c4b3cc` XOR EDX,EDX
 
 ### `xmem.dll!XMemMapPhysicalPagesScatter` — 2 site(s)
 
 Import stub at RVA `0x145f3fd20`.
 
-- **site @ `0x000140b18dde`** in `?(function unresolved)`
+- **site @ `0x000140b18dde`** in `FUN_140b18dc0` (entry `0x000140b18dc0`)
   - `0x000140b18dd4` LEA RCX,[0x1471bff00]  → DAT_1471bff00
   - `0x000140b18ddb` XOR R8D,R8D
 
-- **site @ `0x000140f2cc3e`** in `?(function unresolved)`
+- **site @ `0x000140f2cc3e`** in `FUN_140f2c470` (entry `0x000140f2c470`)
   - `0x000140f2cc32` MOV EDX,EAX
   - `0x000140f2cc34` SUB RSP,0x20
   - `0x000140f2cc38` MOV RCX,R15
@@ -705,7 +748,7 @@ Import stub at RVA `0x145f3fd20`.
 
 Import stub at RVA `0x145f3fd60`.
 
-- **site @ `0x000141e1cfe0`** in `?(function unresolved)`
+- **site @ `0x000141e1cfe0`** in `FUN_141e1cf60` (entry `0x000141e1cf60`)
   - `0x000141e1cfd7` ADD EAX,0x2
   - `0x000141e1cfda` MOV RCX,RDI
   - `0x000141e1cfdd` MOV dword ptr [RDI + 0x4],EAX
@@ -714,7 +757,7 @@ Import stub at RVA `0x145f3fd60`.
 
 Import stub at RVA `0x145f3fd80`.
 
-- **site @ `0x0001424785b7`** in `?(function unresolved)`
+- **site @ `0x0001424785b7`** in `FUN_142478440` (entry `0x000142478440`)
   - `0x000142478559` MOVZX EAX,byte ptr [0x14a943957]  → DAT_14a943957
   - `0x000142478560` VXORPS XMM0,XMM0,XMM0
   - `0x000142478564` LEA RDX,[RSP + 0x1b0]
@@ -738,7 +781,7 @@ Import stub at RVA `0x145f3fd80`.
 
 Import stub at RVA `0x145f40110`.
 
-- **site @ `0x0001443aee69`** in `?(function unresolved)`
+- **site @ `0x0001443aee69`** in `FUN_1443aee50` (entry `0x0001443aee50`)
   - `0x0001443aee50` SUB RSP,0x28
   - `0x0001443aee54` LEA RCX,[0x149ae9890]  → DAT_149ae9890
   - `0x0001443aee5b` LEA RDX,[0x149ae98a8]  → DAT_149ae98a8
@@ -748,7 +791,7 @@ Import stub at RVA `0x145f40110`.
 
 Import stub at RVA `0x145f40120`.
 
-- **site @ `0x000144eaa89a`** in `?(function unresolved)`
+- **site @ `0x000144eaa89a`** in `FUN_144eaa840` (entry `0x000144eaa840`)
   - `0x000144eaa878` MOV ESI,EAX
   - `0x000144eaa87a` LEA RDI,[RSP + 0x20]
   - `0x000144eaa87f` LEA R14,[0x149ae8960]  → DAT_149ae8960
@@ -760,13 +803,13 @@ Import stub at RVA `0x145f40120`.
 
 Import stub at RVA `0x145f40130`.
 
-- **site @ `0x0001443ae930`** in `?(function unresolved)`
+- **site @ `0x0001443ae930`** in `FUN_1443ae920` (entry `0x0001443ae920`)
 
 ### `xapu.dll!XApuGetResultCount` — 1 site(s)
 
 Import stub at RVA `0x145f40150`.
 
-- **site @ `0x000144eaa86b`** in `?(function unresolved)`
+- **site @ `0x000144eaa86b`** in `FUN_144eaa840` (entry `0x000144eaa840`)
   - `0x000144eaa840` PUSH R14
   - `0x000144eaa842` PUSH RSI
   - `0x000144eaa843` PUSH RDI
@@ -784,20 +827,20 @@ Import stub at RVA `0x145f40150`.
 
 Import stub at RVA `0x145f3fd50`.
 
-- **site @ `0x000144e38fa0`** in `?(function unresolved)`
+- **site @ `0x000144e38fa0`** in `UNRESOLVED` (entry `0x?`)
 
 ### `xmem.dll!XMemIsToolsMemAvailable` — 1 site(s)
 
 Import stub at RVA `0x145f3fd00`.
 
-- **site @ `0x000142215fd7`** in `?(function unresolved)`
+- **site @ `0x000142215fd7`** in `FUN_142215fd0` (entry `0x000142215fd0`)
   - `0x000142215fd0` SUB RSP,0x118
 
 ### `xmem.dll!XMemTransferMemory` — 1 site(s)
 
 Import stub at RVA `0x145f3fd70`.
 
-- **site @ `0x00014221608e`** in `?(function unresolved)`
+- **site @ `0x00014221608e`** in `FUN_142215fd0` (entry `0x000142215fd0`)
   - `0x000142216064` MOV RAX,qword ptr [RSP + 0x30]
   - `0x000142216069` SUB RAX,qword ptr [RSP + 0x38]
   - `0x00014221606e` MOV EDX,0x1000000
