@@ -75,6 +75,18 @@ how DXVK's `dxgi.dll` replaces the system one (no `WINEDLLOVERRIDES` needed):
     dxgi.dll             DXVK 3.2 x64 (the swapchain fix, §4)
 ```
 
+**Ready kit on this machine** (assembled 2026-12-03): `~/leonida-tools/windows-kit/`
+holds all four files — the Port #8 `leonida.exe` is byte-identical to the deployed
+Wine-side binary (sha256 `7d8dc01b79b9...f87d`; same cross-build,
+target `x86_64-pc-windows-msvc/diag/leonida.exe`), vkd3d-proton 3.2.x from the
+GE-Proton 11-16 bundle (the version that fixed the world-load crash, §5 of the
+patch plan), and the same DXVK `dxgi.dll` verified in the Wine prefix (§4). Copy
+the folder to a Windows machine next to the game exe and run:
+
+```powershell
+.\launch_tuned.ps1 -GameExe "C:\games\gta6\game_scarlett_master.exe"
+```
+
 Launch (same CLI `play-linux.sh` uses under Wine):
 
 ```powershell
