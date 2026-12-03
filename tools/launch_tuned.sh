@@ -42,6 +42,11 @@ export LEONIDA_AHEAD_SPLIT=1
 # Without this, CARD_WINDOWS_MB gets zeroed when textures fill the card.
 export LEONIDA_CARD_RESERVE_BUDGETS=1
 
+# === Texture no-wait: don't block texture reads on runtime remapping ===
+# CRITICAL for gameplay: 150-360 refreshes/frame each waited for the mapping
+# lock, causing 300-3708 ms frame stalls during world streaming.
+export LEONIDA_TEXTURE_NO_WAIT=1
+
 # === Copy-back elision: skip PCIe copy-back for GPU-only buffers ===
 # Saves 31-38 ms/frame on submitting thread. Safe: sticky demotion if CPU reads detected.
 export LEONIDA_COPYBACK_ELIDE=1
