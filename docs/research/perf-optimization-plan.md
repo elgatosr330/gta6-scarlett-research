@@ -287,6 +287,37 @@ guard() whole-clean fast path. **Revised prediction: watch count should drop sub
 hole-range re-asks are the bulk of the 658), not "barely move"** — the unguarded-pool fallback
 (WIDE_HALF=1) is now a lower-probability branch.
 
+### Layer 4d — Upstream delta scan: ProjectLeonida/mandy is 18,748 commits ahead (2026-12-03)
+Our base is `f37c4a8`; upstream main is `fba6f09ce`. **Do not rebase before the Port #8 A/B** —
+a new binary would confound it. Findings from scanning the delta:
+
+1. **Wine write-watch (no action needed).** Upstream's new `LINUX-WINE-WINE-WRITE-WATCH-CHECK`
+   (PR #3100, docs/linux.md "Which Wine") documents that Wine ≤10 / kernel <6.7 emulates
+   GetWriteWatch with read-only pages + SIGSEGV (2.3–3.8 µs per first write; 5–10 µs for the
+   runtime's guard faults), while **Wine 11 / Proton use userfaultfd async write-protection +
+   PAGEMAP_SCAN** (0.7–0.85 µs). We run Flatpak `org.winehq.Wine` **11.0** on kernel 7.1 → we are
+   already on the fast path; our 340 ms/frame is real scan volume, which is exactly what Port #8
+   cuts.
+2. **Port #7 (`LEONIDA_PORT_JOURNAL=1`) — we have it off on stale data.** Our v8 comment cites a
+   2026-11-27 A/B ("no gain") that upstream itself retracted: it was made on a six-core PC,
+   before ports 1–6 existed. Re-measured 2026-12-02 with the full stack (RTX 4070 Laptop, Core
+   Ultra 7): frame median **−1.43 ± 1.96 / −1.38 ± 1.29 ms** of ~37–38; submitting thread
+   −1.29/−0.79 ms. Upstream's launcher now turns it on by default (`D3D12-PORT-JOURNAL-ON`).
+   **v11 candidate #1.**
+3. **`LEONIDA_ASK_ONCE=1` (host.rs) — new, off by default upstream.** "A submission asks the
+   kernel once, before its first refresh, about every range its lists refresh." Directly in our
+   bottleneck's path; untested on our workload. **v11 candidate #2.**
+4. Already-on-by-default confirmations (we get these for free): `ASK_RANGES` (ask only the
+   submission's ranges), `UNGUARD_RUNS` (batched unguard), `UNDER_WIDE` (shadow compare on
+   threads). `ASK_EARLY` documented as no-gain in upstream's own run cpu-2 — skip.
+5. Other delta items of note: FSR4 series-s context fix (#3022), Series X 2160p startup preset,
+   VRAM-size decode fix (`qwMemorySize` decoded not cast), compiler-guard switch + regenerated
+   `d3d12/docs/switches.md` (now the authoritative switch list; CI fails when stale).
+
+**v11 stack proposal (after A/B interpretation, one variable at a time):** PORT_JOURNAL=1 →
+ASK_ONCE=1 → WIDE_HALF=1 (only if watches barely moved). Then: rebase onto upstream main +
+re-apply Port #8, rebuild, re-validate.
+
 ### Layer 5 — Binary patches (game side)
 - **Live set = known-good 6** (`patches/all-combined.json`): 5× arena GPU-reachable flag drops + XMemTransferMemory NOP. The 17 PAGES_2M drops (batch 2) were removed after the full 23-patch exe crashed instantly at boot — `PAGES_2M` selects 64 KiB AWE page granularity in leonida's xmem emulation, so dropping it breaks the ~6 GB arena mapping (`0x1100200000`) → exception 0x80000003. See `patches/004-drop-pages-2m-batch2.json` (marked DO NOT USE) and `docs/decompilation/uma-memory-manager.md`. Live exe: `game_scarlett_patched.exe` (= known-good 6p, sha256 `5676a82899ee1a5e...`; backup `game_scarlett_patched_6p_knowngood.exe`). Boot-verified in prior sessions (reaches world load).
 - Candidates once stable: resolution/render-scale forcing if DEVICE_TYPE=6 is insufficient; P2/P3 from UMA decomp (`FUN_14004c030` page-alloc batching, dual-heap pool shrink) — lower priority per Layer 4 verdict.
