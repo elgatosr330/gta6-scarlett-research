@@ -304,9 +304,15 @@ a new binary would confound it. Findings from scanning the delta:
    Ultra 7): frame median **−1.43 ± 1.96 / −1.38 ± 1.29 ms** of ~37–38; submitting thread
    −1.29/−0.79 ms. Upstream's launcher now turns it on by default (`D3D12-PORT-JOURNAL-ON`).
    **v11 candidate #1.**
-3. **`LEONIDA_ASK_ONCE=1` (host.rs) — new, off by default upstream.** "A submission asks the
-   kernel once, before its first refresh, about every range its lists refresh." Directly in our
-   bottleneck's path; untested on our workload. **v11 candidate #2.**
+3. **`LEONIDA_ASK_ONCE` — ALREADY ON IN OUR BASE (verified 2026-12-03 in source, not docs).**
+   Upstream's switch doc says "off by default", but our base `f37c4a8` code is the opposite:
+   watch.rs `once()` reads `env::var_os("LEONIDA_ASK_ONCE").is_none_or(|v| v != "0")` with the
+   inline comment *"On by default since run 81 (with card buffers: 375-450 ms a frame against
+   573-647, the picture unchanged over four minutes)"* — only `=0` disables it. The doc comment
+   in the same file ("off by default") is stale. **Consequence: every run we have ever done —
+   including the v9 baseline (5.4 fps / 183 ms) and the upcoming v10 A/B — already includes
+   ASK_ONCE.** It is not a v11 candidate; there is nothing to enable. (If it were ever suspected
+   of hurting us, the test would be `LEONIDA_ASK_ONCE=0`, but upstream's run-81 data says no.)
 4. Already-on-by-default confirmations (we get these for free): `ASK_RANGES` (ask only the
    submission's ranges), `UNGUARD_RUNS` (batched unguard), `UNDER_WIDE` (shadow compare on
    threads). `ASK_EARLY` documented as no-gain in upstream's own run cpu-2 — skip.
@@ -315,7 +321,10 @@ a new binary would confound it. Findings from scanning the delta:
    `d3d12/docs/switches.md` (now the authoritative switch list; CI fails when stale).
 
 **v11 stack proposal (after A/B interpretation, one variable at a time):** PORT_JOURNAL=1 →
-ASK_ONCE=1 → WIDE_HALF=1 (only if watches barely moved). Then: rebase onto upstream main +
+WIDE_HALF=1 (only if watches barely moved). ASK_ONCE removed from the stack — already on by
+default in our base (item 3 above), so it was never an available lever. Ready-to-run wrappers:
+`~/leonida-tools/v11a_port_journal.sh`, `~/leonida-tools/v11b_wide_half.sh` (each = v10 + exactly
+one switch, own log file via `LEONIDA_LOG`). Then: rebase onto upstream main +
 re-apply Port #8, rebuild, re-validate.
 
 ### Layer 5 — Binary patches (game side)
