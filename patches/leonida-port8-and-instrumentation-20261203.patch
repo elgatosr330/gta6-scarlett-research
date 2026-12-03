@@ -1,0 +1,321 @@
+diff --git a/d3d12/.cargo/config.toml b/d3d12/.cargo/config.toml
+index 9741f113e..0aa8fd634 100644
+--- a/d3d12/.cargo/config.toml
++++ b/d3d12/.cargo/config.toml
+@@ -1,2 +1,6 @@
+ [alias]
+ xtask = "run --quiet --package xtask --"
++
++[target.x86_64-pc-windows-msvc]
++linker = "lld-link"
++rustflags = ["-C", "link-args=/winsysroot:$HOME/.local/share/xwin-sdk (adjust to your xwin install)"]
+diff --git a/d3d12/crates/leonida-gpu/src/host.rs b/d3d12/crates/leonida-gpu/src/host.rs
+index 513b2f028..39b3a0496 100644
+--- a/d3d12/crates/leonida-gpu/src/host.rs
++++ b/d3d12/crates/leonida-gpu/src/host.rs
+@@ -11122,13 +11122,13 @@ mod address_hash_tests {
+ /// end, the wait for the heaps' records. Among the lists' steps, the
+ /// preludes made (a list's first) and recorded ([`HostList::prelude`]).
+ #[cfg(feature = "diagnostics")]
+-static SPLIT: [std::sync::atomic::AtomicU64; 17] = [const { std::sync::atomic::AtomicU64::new(0) }; 17];
++static SPLIT: [std::sync::atomic::AtomicU64; 20] = [const { std::sync::atomic::AtomicU64::new(0) }; 20];
+ /// What of [`SPLIT`] the frame-rate line took.
+ #[cfg(feature = "diagnostics")]
+-static SPLIT_TAKEN: [std::sync::atomic::AtomicU64; 17] = [const { std::sync::atomic::AtomicU64::new(0) }; 17];
++static SPLIT_TAKEN: [std::sync::atomic::AtomicU64; 20] = [const { std::sync::atomic::AtomicU64::new(0) }; 20];
+ /// [`SPLIT`]'s names, for the A/B counters line (`_ns`: nanoseconds; 10 is a count).
+ #[cfg(feature = "diagnostics")]
+-pub(crate) const SPLIT_NAMES: [&str; 17] = [
++pub(crate) const SPLIT_NAMES: [&str; 20] = [
+     "ask_watch_ns",
+     "title_bytes_ns",
+     "steps_ns",
+@@ -11146,11 +11146,17 @@ pub(crate) const SPLIT_NAMES: [&str; 17] = [
+     "heap_records_ns",
+     "heap_records_end_ns",
+     "preludes_ns",
++    // Instrumentation (2026-12-03): the duplicate-locking pair and ask_ahead's
++    // per-call cost, inside the largest named submit-thread bucket. See the
++    // ranked plan in docs/research/perf-optimization-plan.md.
++    "shadow_nothing_new_ns",
++    "shadow_update_ns",
++    "ask_ahead_ns",
+ ];
+ 
+ /// [`SPLIT`] since the start.
+ #[cfg(feature = "diagnostics")]
+-pub(crate) fn split_totals() -> [u64; 17] {
++pub(crate) fn split_totals() -> [u64; 20] {
+     crate::ab::load(&SPLIT)
+ }
+ 
+@@ -12429,14 +12435,31 @@ impl Batch {
+             let _known = crate::timeline::span("refreshes in front: those known to copy nothing");
+             #[cfg(feature = "diagnostics")]
+             let all = spans.len();
++            // Instrumentation (2026-12-03): time the `nothing_new` filter pass on its own, so
++            // the duplicate-locking pair's check half is separable from `update`'s.
++            #[cfg(feature = "diagnostics")]
++            let _nn_t = std::time::Instant::now();
++            #[cfg(feature = "diagnostics")]
++            let _nn = crate::timeline::span("refreshes: nothing_new (front)");
+             spans.retain(|(shadow, from, to)| !shadow.nothing_new(*from, *to - *from));
++            drop(_nn);
++            #[cfg(feature = "diagnostics")]
++            SPLIT[17].fetch_add(_nn_t.elapsed().as_nanos() as u64, Ordering::Relaxed);
+             #[cfg(feature = "diagnostics")]
+             FLUSHES[2].fetch_add((all - spans.len()) as u64, Ordering::Relaxed);
+         }
+         let ahead = spans.len() > 1;
+         if ahead {
+             let ranges: Vec<(usize, usize)> = spans.iter().filter(|r| r.0.asked_ahead()).map(|r| (r.1, r.2)).collect();
++            // Instrumentation (2026-12-03): ask_ahead's per-call sort/merge/journal-lock cost.
++            #[cfg(feature = "diagnostics")]
++            let _aa_t = std::time::Instant::now();
++            #[cfg(feature = "diagnostics")]
++            let _aa = crate::timeline::span("refreshes: ask_ahead");
+             crate::watch::ask_ahead(&ranges);
++            drop(_aa);
++            #[cfg(feature = "diagnostics")]
++            SPLIT[19].fetch_add(_aa_t.elapsed().as_nanos() as u64, Ordering::Relaxed);
+         }
+         #[cfg(feature = "diagnostics")]
+         FLUSHES[3].fetch_add(spans.len() as u64, Ordering::Relaxed);
+@@ -12447,15 +12470,39 @@ impl Batch {
+                 return;
+             };
+             let (shadow, from, to) = &spans[i];
++            // Instrumentation (2026-12-03): the `many` per-span check half of the pair.
++            #[cfg(feature = "diagnostics")]
++            let _nn_many_t = std::time::Instant::now();
++            #[cfg(feature = "diagnostics")]
++            let _nn_many = crate::timeline::span("refreshes: nothing_new (beside)");
+             if many && shadow.nothing_new(*from, *to - *from) {
++                drop(_nn_many);
++                #[cfg(feature = "diagnostics")]
++                SPLIT[17].fetch_add(_nn_many_t.elapsed().as_nanos() as u64, Ordering::Relaxed);
+                 #[cfg(feature = "diagnostics")]
+                 FLUSHES[2].fetch_add(1, Ordering::Relaxed);
+                 return;
+             }
++            // Instrumentation (2026-12-03): the `update` half of the duplicate-locking pair.
++            #[cfg(feature = "diagnostics")]
++            let _up_t = std::time::Instant::now();
++            #[cfg(feature = "diagnostics")]
++            let _up = crate::timeline::span("refreshes: shadow update");
+             Self::update(shadow, *from, *to);
++            drop(_up);
++            #[cfg(feature = "diagnostics")]
++            SPLIT[18].fetch_add(_up_t.elapsed().as_nanos() as u64, Ordering::Relaxed);
+         });
+         if ahead {
++            // Instrumentation (2026-12-03): ask_ahead_done's journal-lock cost.
++            #[cfg(feature = "diagnostics")]
++            let _aad_t = std::time::Instant::now();
++            #[cfg(feature = "diagnostics")]
++            let _aad = crate::timeline::span("refreshes: ask_ahead_done");
+             crate::watch::ask_ahead_done();
++            drop(_aad);
++            #[cfg(feature = "diagnostics")]
++            SPLIT[19].fetch_add(_aad_t.elapsed().as_nanos() as u64, Ordering::Relaxed);
+         }
+         // The time counted is the time it took, not the threads' sum.
+         let took = started.elapsed().as_micros() as u64;
+@@ -12589,7 +12636,15 @@ impl Batch {
+             let started = std::time::Instant::now();
+             #[cfg(feature = "diagnostics")]
+             let all = self.refreshes.len();
++            // Instrumentation (2026-12-03): `nothing_new` filter pass, flush_all front.
++            #[cfg(feature = "diagnostics")]
++            let _nn_t = std::time::Instant::now();
++            #[cfg(feature = "diagnostics")]
++            let _nn = crate::timeline::span("flush_all: nothing_new (front)");
+             self.refreshes.retain(|(shadow, from, to)| !shadow.nothing_new(*from, *to - *from));
++            drop(_nn);
++            #[cfg(feature = "diagnostics")]
++            SPLIT[17].fetch_add(_nn_t.elapsed().as_nanos() as u64, Ordering::Relaxed);
+             PREPARING[0].fetch_add(started.elapsed().as_micros() as u64, Ordering::Relaxed);
+             #[cfg(feature = "diagnostics")]
+             FLUSHES[2].fetch_add((all - self.refreshes.len()) as u64, Ordering::Relaxed);
+@@ -12605,7 +12660,15 @@ impl Batch {
+                 .filter(|r| r.0.asked_ahead())
+                 .map(|r| (r.1, r.2))
+                 .collect();
++            // Instrumentation (2026-12-03): ask_ahead per-call cost, flush_all.
++            #[cfg(feature = "diagnostics")]
++            let _aa_t = std::time::Instant::now();
++            #[cfg(feature = "diagnostics")]
++            let _aa = crate::timeline::span("flush_all: ask_ahead");
+             crate::watch::ask_ahead(&ranges);
++            drop(_aa);
++            #[cfg(feature = "diagnostics")]
++            SPLIT[19].fetch_add(_aa_t.elapsed().as_nanos() as u64, Ordering::Relaxed);
+             PREPARING[0].fetch_add(started.elapsed().as_micros() as u64, Ordering::Relaxed);
+         }
+         if wide_refresh() && self.refreshes.len() >= 4 {
+@@ -12621,12 +12684,28 @@ impl Batch {
+                 let refreshes = std::mem::take(&mut self.refreshes);
+                 crate::shadow::wide_each(refreshes.len(), move |i| {
+                     let (shadow, from, to) = &refreshes[i];
++                    // Instrumentation (2026-12-03): per-span check half of the pair, flush_all.
++                    #[cfg(feature = "diagnostics")]
++                    let _nn_many_t = std::time::Instant::now();
++                    #[cfg(feature = "diagnostics")]
++                    let _nn_many = crate::timeline::span("flush_all: nothing_new (beside)");
+                     if (refreshes.len() > FEW || beside) && shadow.nothing_new(*from, *to - *from) {
++                        drop(_nn_many);
++                        #[cfg(feature = "diagnostics")]
++                        SPLIT[17].fetch_add(_nn_many_t.elapsed().as_nanos() as u64, Ordering::Relaxed);
+                         #[cfg(feature = "diagnostics")]
+                         FLUSHES[2].fetch_add(1, Ordering::Relaxed);
+                         return;
+                     }
++                    // Instrumentation (2026-12-03): `update` half of the pair, flush_all.
++                    #[cfg(feature = "diagnostics")]
++                    let _up_t = std::time::Instant::now();
++                    #[cfg(feature = "diagnostics")]
++                    let _up = crate::timeline::span("flush_all: shadow update");
+                     Self::update(shadow, *from, *to);
++                    drop(_up);
++                    #[cfg(feature = "diagnostics")]
++                    SPLIT[18].fetch_add(_up_t.elapsed().as_nanos() as u64, Ordering::Relaxed);
+                 });
+             } else {
+                 let jobs: Vec<Box<dyn FnOnce() + Send>> = self
+@@ -12640,11 +12719,27 @@ impl Batch {
+             PREPARING[0].fetch_sub(summed.saturating_sub(started.elapsed().as_micros() as u64), Ordering::Relaxed);
+         } else {
+             for (shadow, from, to) in self.refreshes.drain(..) {
++                // Instrumentation (2026-12-03): serial `update` path, flush_all.
++                #[cfg(feature = "diagnostics")]
++                let _up_t = std::time::Instant::now();
++                #[cfg(feature = "diagnostics")]
++                let _up = crate::timeline::span("flush_all: shadow update (serial)");
+                 Self::update(&shadow, from, to);
++                drop(_up);
++                #[cfg(feature = "diagnostics")]
++                SPLIT[18].fetch_add(_up_t.elapsed().as_nanos() as u64, Ordering::Relaxed);
+             }
+         }
+         if ahead {
++            // Instrumentation (2026-12-03): ask_ahead_done journal-lock cost, flush_all.
++            #[cfg(feature = "diagnostics")]
++            let _aad_t = std::time::Instant::now();
++            #[cfg(feature = "diagnostics")]
++            let _aad = crate::timeline::span("flush_all: ask_ahead_done");
+             crate::watch::ask_ahead_done();
++            drop(_aad);
++            #[cfg(feature = "diagnostics")]
++            SPLIT[19].fetch_add(_aad_t.elapsed().as_nanos() as u64, Ordering::Relaxed);
+         }
+     }
+ }
+diff --git a/d3d12/crates/leonida-gpu/src/pipeline/library.rs b/d3d12/crates/leonida-gpu/src/pipeline/library.rs
+index 19420b83f..58ae528a6 100644
+--- a/d3d12/crates/leonida-gpu/src/pipeline/library.rs
++++ b/d3d12/crates/leonida-gpu/src/pipeline/library.rs
+@@ -55,7 +55,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+ use std::sync::{Mutex, MutexGuard, OnceLock, RwLock};
+ 
+ use windows::Win32::Graphics::Direct3D12::*;
+-use windows::core::{HSTRING, Interface, PCWSTR};
++use windows::core::{HSTRING, Interface, PCWSTR, Type};
+ 
+ static DIR: OnceLock<PathBuf> = OnceLock::new();
+ 
+@@ -517,9 +517,23 @@ fn library() -> Option<&'static Library> {
+ /// adapter or driver change, damage).
+ fn open(device: &ID3D12Device1, blob: Blob) -> Option<Library> {
+     let make = |bytes: &[u8]| -> windows::core::Result<ID3D12PipelineLibrary1> {
+-        // SAFETY: the bytes outlive the library (kept beside it).
++        // SAFETY: the bytes outlive the library (kept beside it). An empty
++        // slice's pointer is not null, and the host refuses a non-null blob
++        // with a zero size; give it a true null through the raw vtable.
+         unsafe {
+-            device.CreatePipelineLibrary::<ID3D12PipelineLibrary>(bytes)?.cast()
++            if bytes.is_empty() {
++                let mut out: *mut core::ffi::c_void = core::ptr::null_mut();
++                (Interface::vtable(device).CreatePipelineLibrary)(
++                    Interface::as_raw(device),
++                    core::ptr::null(),
++                    0,
++                    &ID3D12PipelineLibrary::IID,
++                    &mut out,
++                )
++                .and_then(|| Type::from_abi(out))
++            } else {
++                device.CreatePipelineLibrary::<ID3D12PipelineLibrary>(bytes)?.cast()
++            }
+         }
+     };
+     if !blob.bytes().is_empty() {
+@@ -548,7 +562,13 @@ fn open(device: &ID3D12Device1, blob: Blob) -> Option<Library> {
+     // The rejected bytes are let go (a mapped file is unmapped) before the
+     // empty library is made: nothing reads them any more.
+     drop(blob);
+-    let library = make(&[]).ok()?;
++    let library = match make(&[]) {
++        Ok(library) => library,
++        Err(e) => {
++            tracing::warn!(error = %e, "host pipeline library could not be created; pipelines are not kept");
++            return None;
++        }
++    };
+     Some(Library {
+         library,
+         _blob: Blob::None,
+diff --git a/d3d12/crates/leonida-gpu/src/watch.rs b/d3d12/crates/leonida-gpu/src/watch.rs
+index a43ff741c..ecc35faef 100644
+--- a/d3d12/crates/leonida-gpu/src/watch.rs
++++ b/d3d12/crates/leonida-gpu/src/watch.rs
+@@ -1370,6 +1370,26 @@ pub(crate) fn writes(start: usize, end: usize, guarded: bool) -> Option<(u64, Ve
+             written?
+         }
+     };
++    // (Renderer port #8: what the kernel just said is known for these blocks
++    // now; the ones it holds read-only keep saying so until they are written,
++    // and a later asking of any part of them does not go to the kernel.)
++    if publish_asked() && light() {
++        let mut clean: Vec<usize> = Vec::with_capacity(last - first);
++        let mut at = 0usize;
++        for block in first..last {
++            while at < pages.len() && pages[at].0 < block {
++                at += 1;
++            }
++            if at < pages.len() && pages[at].0 == block {
++                at += 1; // written: the journal notes it, no bit for it
++            } else {
++                clean.push(block);
++            }
++        }
++        if !clean.is_empty() {
++            publish(&clean);
++        }
++    }
+     if pages.is_empty() {
+         // Nothing to note: the others may go on reading.
+         return Some(fresh());
+@@ -1578,6 +1598,23 @@ pub(crate) fn port_guard_plan() -> bool {
+     *ON.get_or_init(|| std::env::var_os("LEONIDA_PORT_GUARD_PLAN").is_none_or(|v| v != "0"))
+ }
+ 
++/// Renderer port #8 (`LEONIDA_PUBLISH_ASKED=1`, off by default): a successful
++/// asking of the kernel knows which of its blocks are clean, and notes them
++/// ([`PUBLISHED`]) so that a later asking of any part of them is answered by
++/// the journal without going to the kernel again, until one of them is written.
++///
++/// What it was (run tuned-1, RTX 5060 Ti, world at ~5 fps): a frame asked the
++/// kernel about some 4.7 GB of title memory in up to seven hundred askings,
++/// nearly all of it to hear that nothing had been written; the asking's answer
++/// was noted for its submission and forgotten, so the next frame asked again.
++/// The asks took ~340 ms a frame on the submitting thread, and presents waited
++/// ~226 ms on average behind them. Only the guards' way published what it knew;
++/// the kernel's did not.
++fn publish_asked() -> bool {
++    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *ON.get_or_init(|| std::env::var("LEONIDA_PUBLISH_ASKED").is_ok_and(|v| v.trim() == "1"))
++}
++
+ #[cfg(test)]
+ thread_local! {
+     /// [`hot_rest`] in milliseconds, for what this thread does (0: as set).

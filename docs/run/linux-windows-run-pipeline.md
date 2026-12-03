@@ -59,12 +59,46 @@ Useful env knobs (all read by leonida; defaults set by `play-linux.sh`):
 | `LEONIDA_RELAY` / `LEONIDA_CARD_STEPS` | 2 / 2 | async fetch/copy lanes |
 | `WINEDEBUG=+dxgi,+loaddll` | off | only when debugging the swapchain path |
 
-## 3. Windows (documented, untested here)
+## 3. Windows (native; documented, not yet exercised on this machine)
 
-Same components, no Wine: run `leonida.exe` natively with the bundled
-vkd3d-proton DLLs next to it and DXVK's `dxgi.dll` in the same directory
-(native Windows prefers local DLLs). The title exe is launched exactly as in
-§2 step 2. Expect the same first-run shader precompile.
+Same components, no Wine. Native Windows searches the application directory
+before System32, so the three DLLs simply sit next to `leonida.exe` — that is
+how DXVK's `dxgi.dll` replaces the system one (no `WINEDLLOVERRIDES` needed):
+
+```
+<leonida dir>\
+    leonida.exe          d3d12 runtime; build from ProjectLeonida/mandy `d3d12/`
+                         (+ this repo's patches/leonida-port8-and-instrumentation-20261203.patch
+                          for the Port #8 write-watch publish + measurement hooks)
+    d3d12.dll            vkd3d-proton 3.2.x (NOT the system D3D12)
+    d3d12core.dll        vkd3d-proton 3.2.x
+    dxgi.dll             DXVK 3.2 x64 (the swapchain fix, §4)
+```
+
+Launch (same CLI `play-linux.sh` uses under Wine):
+
+```powershell
+<leonida dir>\leonida.exe run C:\path\to\game_scarlett_master.exe --execute --console series-x
+```
+
+`--console series-x` is the one that works on NVIDIA Vulkan (single-plane present);
+`series-s` uses two-plane YUV and black-screens there. Expect the same first-run
+shader precompile (~25.7k shaders); the cache lives in `%LOCALAPPDATA%\leonida`
+(override with `LEONIDA_CACHE_DIR`).
+
+The tuned switch set from §2's Linux launcher is ported 1:1 to
+`tools/launch_tuned.ps1` (this repo): it checks the DLL layout, exports every
+measured `LEONIDA_*` value, and runs the same command with logging:
+
+```powershell
+.\tools\launch_tuned.ps1 -GameExe "C:\games\gta6\game_scarlett_master.exe"
+```
+
+Known differences to expect vs Linux: Wine's small reported VRAM budget does not
+apply (the card reports its real 16 GB), so the `LEONIDA_TEXTURE_BUDGET_MB`-class
+caps behave as plain limits; and the write-watch path is the native Windows
+`GetWriteWatch` (no userfaultfd layer) — Port #8's ask-volume reduction matters at
+least as much here.
 
 ## 4. The swapchain fix (why DXVK's dxgi.dll)
 
