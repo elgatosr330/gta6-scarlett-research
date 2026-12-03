@@ -2,57 +2,38 @@
 # Tuned launch for GTA 6 on discrete GPU (RTX 5060 Ti, 16 GB VRAM)
 # Key optimization: increase texture budget so more textures stay in fast VRAM
 # instead of being streamed from system RAM over PCIe.
+#
+# Based on mandy/ProjectLeonida play-nvidia.ps1 "speed set" + our Wine DXGI fixes.
 
 export PATH="/home/cj/leonida-tools/binwrap:$PATH"
 export WINEDLLOVERRIDES=dxgi=n
 
-# === VRAM Budget Tuning ===
-# Default leonida behavior: evicts textures when card usage > 88% of reported budget (~1.6 GB)
-# With 16 GB GPU, we can afford to keep much more in VRAM.
-# This is the key UMA→discrete optimization: keep textures on the GPU where they belong.
-export LEONIDA_TEXTURE_BUDGET_MB=10000   # Allow up to 10 GB of textures in VRAM (was effectively ~1.4 GB)
-
-# Keep textures longer before evicting (default is aggressive under pressure)
-export LEONIDA_TEXTURE_KEEP=1            # Use the "keep" rule: 600s idle timeout when < 88% used
-
-# Spare card memory for staging buffers (default: budget/16 clamped to [SPARE_CARD_MOST, 1 GiB])
+# === VRAM Budget Tuning (Wine reports ~1.6 GB budget; GPU has 16 GB) ===
+export LEONIDA_TEXTURE_BUDGET_MB=10000   # Allow up to 10 GB of textures in VRAM
+export LEONIDA_TEXTURE_KEEP=1            # Keep textures: 600s idle timeout when < 88% used
 export LEONIDA_SPARE_CARD_MB=2048        # 2 GB spare for staging/upload buffers
 
-# === Upload-Ahead (PCIe bottleneck mitigation) ===
-# Pre-uploads textures on a separate copy queue BEFORE the frame that needs them.
-# Without this: texture is read → detiled → copied in the same frame it's first used,
-#   causing a visible stall while PCIe transfers the data.
-# With this: a worker thread reads/detiles/copies as soon as the texture pass makes it,
-#   so by the time the render list needs it, it's already in VRAM.
-# Limits: 96 MB max in flight, batches of 16 MB / 64 textures per submission.
-export LEONIDA_UPLOAD_AHEAD=1
+# === Upload-ahead + scratch (Wine budget tier-downgrade fixes) ===
+export LEONIDA_UPLOAD_AHEAD=1            # Pre-upload textures on copy queue before frame needs them
+export LEONIDA_SCRATCH_CARD=1            # Per-frame constant buffers in VRAM via resizable BAR
 
-# === Card Scratch Memory (per-frame constant buffers, job tables) ===
-# Without this: ~23,000 constant buffers/frame (9 MB) + job tables live in system RAM,
-#   GPU reads them over PCIe every frame. On Xbox this is unified memory (free).
-# With this: CPU writes directly to VRAM via resizable BAR (GPU_UPLOAD heap).
-# Default: only on when DXGI reports >= 9 GiB budget. Wine reports ~1.6 GB, so we force it.
-# Measured: -0.9 to -1.7 ms/frame on RTX 4060 Ti 16 GB.
-export LEONIDA_SCRATCH_CARD=1
+# NOTE: LEONIDA_CARD_BUFFERS_MIN_MB defaults to 1 in play-linux.sh (do NOT override with 4)
+# NOTE: LEONIDA_CARD_BUFFERS_MB defaults to 1536 in play-linux.sh
 
-# === Card Buffer Threshold (which title buffers get VRAM copies) ===
-# default_card_limits_mb() uses DXGI budget to pick the tier:
-#   <= 12 GiB: min 16 MB, max 512 MB  ← We're stuck here (Wine reports ~1.6 GB)
-#   > 12 GiB:  min 4 MB,  max 2048 MB ← What our 16 GB GPU should get
-#   >= 20 GiB: min 1 MB,  max 8192 MB
-# LEONIDA_CARD_BUFFERS_MB=1536 (already set above) fixes the max.
-# This fixes the min: buffers >= 4 MB get VRAM copies (was 16 MB).
-export LEONIDA_CARD_BUFFERS_MIN_MB=4
+# === Ray tracing off (saves 60-91 ms/frame per mandy measurements) ===
+RT_HASHES_FILE="/home/cj/tools/mandy/d3d12/scripts/rt_off_hashes.txt"
+if [ -f "$RT_HASHES_FILE" ]; then
+    export LEONIDA_SKIP_PIPELINES=$(cat "$RT_HASHES_FILE")
+fi
 
-echo "=== Tuned Launch ==="
+echo "=== Tuned Launch (v2) ==="
 echo "GPU: RTX 5060 Ti (16 GB VRAM)"
 echo "Texture budget: ${LEONIDA_TEXTURE_BUDGET_MB} MB in VRAM"
 echo "Spare card: ${LEONIDA_SPARE_CARD_MB} MB"
-echo "Texture keep mode: ${LEONIDA_TEXTURE_KEEP}"
 echo "Upload ahead: ${LEONIDA_UPLOAD_AHEAD}"
 echo "Scratch card: ${LEONIDA_SCRATCH_CARD}"
-echo "Card buffers min: ${LEONIDA_CARD_BUFFERS_MIN_MB} MB"
-echo "====================="
+echo "RT off: $([ -n "$LEONIDA_SKIP_PIPELINES" ] && echo 'YES ('$(echo "$LEONIDA_SKIP_PIPELINES" | tr ',' '\n' | wc -l)' shaders)' || echo 'NO')"
+echo "========================="
 
 cd /home/cj/tools/mandy/scripts
 GAME="${1:-/home/cj/Documents/Grand Theft Auto VI/GTA6.Xbox.v1.0.2.1-CYBERLEEK/game_scarlett_patched.exe}"
