@@ -50,7 +50,15 @@ the game's XMem/UMA arenas are built once at startup and never touched per-frame
 top-down/bottom-up attempt that hit the same dead end — see "parked" below). Ranked by
 impact/confidence/risk:
 
-1. **A/B `LEONIDA_PORT_GUARD` + `LEONIDA_PORT_GUARD_PLAN` on this rig — do this first.** Confirmed
+> **Status update (same day, concurrent session):** launch v8 (Layer 6, below) already flipped
+> `LEONIDA_PORT_GUARD=1` on directly (judged safe from the existing cross-hardware prior rather than
+> a fresh A/B here) as part of closing the `play-nvidia.ps1` gap. Rank 1 below is therefore now a
+> **validation** step (confirm v8 doesn't regress vs v7, and isolate how much of any gain is the
+> guard specifically) rather than an "enable it" step — the protocol is unchanged and still the
+> right way to get that number. Rank 2 (`PORT_CBV`) is unaffected and remains the main open
+> experiment — matches [project-whiplash-and-similar.md §6](project-whiplash-and-similar.md).
+
+1. **A/B `LEONIDA_PORT_GUARD` + `LEONIDA_PORT_GUARD_PLAN` on this rig.** Confirmed
    mechanism, zero rebuild: our diagnostics-enabled `leonida.exe`
    (`~/leonida-tools/build_leonida3.log`, `--features diagnostics,mimalloc`) already supports
    `LEONIDA_AB=<seconds>,<switch>[,<switch>]` mid-run toggling (`leonida-gpu/src/ab.rs`,
