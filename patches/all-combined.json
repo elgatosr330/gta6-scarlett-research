@@ -3,7 +3,7 @@
     "sha256": "e95020b2fa4a721db3df59fdecf75621730ac559d8835252f6c3b658d5a08993",
     "note": "game_scarlett_master.exe v1.0.2.1"
   },
-  "description": "All UMA patches combined: 23 total. Batch 1 (5\u00d7 PAGES_2M drop in FUN_141e86440) + Transfer NOP (1\u00d7) + Batch 2 (17\u00d7 PAGES_2M drop across 8 functions). All XMemVirtualAlloc pool sites now use regular 4KB pages.",
+  "description": "KNOWN-GOOD combined patch set: 6 patches total (verified to boot and load into the world). Batch 1 (5x GPU-reachable bit drop in FUN_141e86440) + XMemTransferMemory NOP (1x). DO NOT add the batch-2 PAGES_2M drops from 004-drop-pages-2m-batch2.json: PAGES_2M is structural in leonida's xmem emulation (selects 64 KiB AWE-memory page granularity, see d3d12/crates/leonida-hle/src/modules/xmem.rs), so dropping it changes placeholder/VA layout and crashes at boot with 'mapping physical pages failed (not a placeholder?)' during the ~6 GB arena mapping.",
   "patches": [
     {
       "rva": "0x1e86590",
@@ -40,108 +40,6 @@
       "expect": "e8 dd 9c d2 03",
       "bytes": "b8 01 00 00 00",
       "note": "FUN_142215fd0: CALL XMemTransferMemory -> MOV EAX,1 (no-op success). Context: transfers [RSP+0x30]-[RSP+0x38] bytes (capped to 16MiB aligned), ECX=1 (direction?). Post-call check TEST EAX,EAX/JNE/INT3 passes with EAX=1."
-    },
-    {
-      "rva": "0x193e212",
-      "expect": "41 b8 00 30 00 20",
-      "bytes": "41 b8 00 30 00 00",
-      "note": "FUN_14193de10: MOV R8D,0x20003000 -> MOV R8D,0x3000 (drop PAGES_2M)"
-    },
-    {
-      "rva": "0x221639f",
-      "expect": "41 b8 00 20 40 20",
-      "bytes": "41 b8 00 20 40 00",
-      "note": "FUN_142216390: MOV R8D,0x20402000 -> MOV R8D,0x402000 (drop PAGES_2M)"
-    },
-    {
-      "rva": "0x24786ab",
-      "expect": "41 b8 00 10 40 20",
-      "bytes": "41 b8 00 10 40 00",
-      "note": "FUN_142478440: MOV R8D,0x20401000 -> MOV R8D,0x401000 (drop PAGES_2M)"
-    },
-    {
-      "rva": "0x1e6c198",
-      "expect": "41 b8 00 20 40 20",
-      "bytes": "41 b8 00 20 40 00",
-      "note": "FUN_141e6c110: MOV R8D,0x20402000 -> MOV R8D,0x402000 (drop PAGES_2M)"
-    },
-    {
-      "rva": "0x1e6c1b6",
-      "expect": "41 b8 00 20 40 20",
-      "bytes": "41 b8 00 20 40 00",
-      "note": "FUN_141e6c110: MOV R8D,0x20402000 -> MOV R8D,0x402000 (drop PAGES_2M)"
-    },
-    {
-      "rva": "0x1e6c265",
-      "expect": "41 b8 00 20 40 20",
-      "bytes": "41 b8 00 20 40 00",
-      "note": "FUN_141e6c110: MOV R8D,0x20402000 -> MOV R8D,0x402000 (drop PAGES_2M)"
-    },
-    {
-      "rva": "0x1e6c443",
-      "expect": "41 b8 00 20 40 20",
-      "bytes": "41 b8 00 20 40 00",
-      "note": "FUN_141e6c110: MOV R8D,0x20402000 -> MOV R8D,0x402000 (drop PAGES_2M)"
-    },
-    {
-      "rva": "0x1d6e636",
-      "expect": "41 b8 00 30 40 20",
-      "bytes": "41 b8 00 30 40 00",
-      "note": "FUN_141d6e620: MOV R8D,0x20403000 -> MOV R8D,0x403000 (drop PAGES_2M)"
-    },
-    {
-      "rva": "0x1d6e669",
-      "expect": "41 b8 00 30 40 20",
-      "bytes": "41 b8 00 30 40 00",
-      "note": "FUN_141d6e620: MOV R8D,0x20403000 -> MOV R8D,0x403000 (drop PAGES_2M)"
-    },
-    {
-      "rva": "0x1e1cff5",
-      "expect": "41 b8 00 20 40 20",
-      "bytes": "41 b8 00 20 40 00",
-      "note": "FUN_141e1cf60: MOV R8D,0x20402000 -> MOV R8D,0x402000 (drop PAGES_2M)"
-    },
-    {
-      "rva": "0x1e1d02b",
-      "expect": "41 b8 00 20 40 20",
-      "bytes": "41 b8 00 20 40 00",
-      "note": "FUN_141e1cf60: MOV R8D,0x20402000 -> MOV R8D,0x402000 (drop PAGES_2M)"
-    },
-    {
-      "rva": "0x5eb1faf",
-      "expect": "41 b8 00 20 40 20",
-      "bytes": "41 b8 00 20 40 00",
-      "note": "FUN_145eb1fa0: MOV R8D,0x20402000 -> MOV R8D,0x402000 (drop PAGES_2M)"
-    },
-    {
-      "rva": "0x5ba6c22",
-      "expect": "41 b8 00 30 40 20",
-      "bytes": "41 b8 00 30 40 00",
-      "note": "FUN_145ba6c10: MOV R8D,0x20403000 -> MOV R8D,0x403000 (drop PAGES_2M)"
-    },
-    {
-      "rva": "0x1e1d173",
-      "expect": "41 b8 00 30 00 20",
-      "bytes": "41 b8 00 30 00 00",
-      "note": "FUN_141e1cf60: MOV R8D,0x20003000 -> MOV R8D,0x3000 (drop PAGES_2M)"
-    },
-    {
-      "rva": "0x1e1d27a",
-      "expect": "41 b8 00 30 00 20",
-      "bytes": "41 b8 00 30 00 00",
-      "note": "FUN_141e1cf60: MOV R8D,0x20003000 -> MOV R8D,0x3000 (drop PAGES_2M)"
-    },
-    {
-      "rva": "0x1e1d35b",
-      "expect": "41 b8 00 30 00 20",
-      "bytes": "41 b8 00 30 00 00",
-      "note": "FUN_141e1cf60: MOV R8D,0x20003000 -> MOV R8D,0x3000 (drop PAGES_2M)"
-    },
-    {
-      "rva": "0x1e1d4c8",
-      "expect": "41 b8 00 30 00 20",
-      "bytes": "41 b8 00 30 00 00",
-      "note": "FUN_141e1cf60: MOV R8D,0x20003000 -> MOV R8D,0x3000 (drop PAGES_2M)"
     }
   ]
 }

@@ -122,16 +122,17 @@ The arena's global state lives at `DAT_1475df1xx`. No per-frame activity.
 | `FUN_142473090` (teardown) | 3: `FUN_142481c30`, `FUN_14248b570`, + anon site `0x142472460` | shutdown/reload paths |
 | `FUN_142474660` (page map) | 1: `FUN_142473e20` | — |
 
-## Patch Status (vs. current 23-patch set in `patches/all-combined.json`)
+## Patch Status (vs. current known-good set in `patches/all-combined.json`)
 
 | Candidate | Status |
 |---|---|
 | **P1** — NOP the 16 MB DMA (`CALL XMemTransferMemory` @ RVA `0x221608e` → `MOV EAX,1`) | **ALREADY APPLIED** (patch #5 in all-combined; see `patches/002-nop-xmem-transfer-memory.json`). The working prototype runs with it. |
-| GPU-reachable bit (`0x20000000`) dropped from the 5 arena segments + ~18 other XMemVirtualAlloc sites | **ALREADY APPLIED** (patches #0–4, #6–22). |
+| GPU-reachable bit (`0x20000000`) dropped from the 5 arena segments (FUN_141e86440) | **ALREADY APPLIED** (patches #0–4). |
+| PAGES_2M drops at the other 17 XMemVirtualAlloc sites (`patches/004-drop-pages-2m-batch2.json`) | **REVERTED — DO NOT APPLY.** The full 23-patch exe crashed instantly at boot under leonida. Root cause: `PAGES_2M` (0x20000000) is not a perf flag in leonida's xmem emulation — it selects **64 KiB AWE-memory page granularity** (`d3d12/crates/leonida-hle/src/modules/xmem.rs`: "With PAGES_2M: 64 KiB pages; the host reads it as AWE memory"; placeholder alignment depends on it). Dropping it changes the placeholder/VA layout, so the ~6 GB arena mapping at `0x1100200000` fails with "a run of physical pages did not fit one placeholder" → "mapping physical pages failed (not a placeholder?)" → exception 0x80000003. The known-good set is the 6 patches in `all-combined.json`. |
 
 ## Steady-State Conclusion (the key finding)
 
-With P1 and all flag-stripping patches **already in effect**, the game still spends
+With P1 and the known-good flag-stripping patches **in effect**, the game still spends
 ~2 GB/frame in leonida's shadow-compare path (measured: 368 ranges, ~216 ms in
 lists' steps — see `docs/research/perf-optimization-plan.md`). Combined with this
 decompilation showing **every XMem arena is built once at startup and never

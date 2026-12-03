@@ -35,12 +35,12 @@ Status: **working prototype achieved** (2026-12-03). Game boots → account pick
 ### Layer 4 — CPU-side per-frame overhead (leonida side — NOW THE PRIMARY TARGET)
 Log signature: `preparing per frame, the submitting thread: ~41 ms asking the write watch ... ~216 ms in the lists' steps (refreshes ~167 ms ...)`. This is leonida's title-memory write tracking + GPU copy refresh — the structural cost of emulating unified memory on a discrete PC.
 - Knobs already maxed: COPY_SCOPED, JOIN_COPIES, WIDE_MERGE, AHEAD_SPLIT, TEXTURE_NO_WAIT, SHADOW_GPU/JOIN (v6).
-- **Decompilation verdict** (`docs/decompilation/uma-memory-manager.md`): the game's XMem/UMA arenas are built once at startup and never touched per-frame — with all 23 game-side patches in effect, the steady-state shadow cost is driven by leonida's D3D12 write tracking, not by unified-memory arena emulation. Further game-binary patching of XMem paths has diminishing returns.
+- **Decompilation verdict** (`docs/decompilation/uma-memory-manager.md`): the game's XMem/UMA arenas are built once at startup and never touched per-frame — with the known-good 6-patch set in effect, the steady-state shadow cost is driven by leonida's D3D12 write tracking, not by unified-memory arena emulation. Further game-binary patching of XMem paths has diminishing returns.
 - **New lever found in leonida source** (`runtime/shims/d3d12_vulkan_device.cpp:22832`): `LEONIDA_REFRESH_PER_FRAME`. Default 0 runs the full refresh pass (writeback + mirror + shadows + flush + textures) on **every one of the ~24 submissions per frame**; =1 does it only on the first submission after each present. Source-documented tradeoff: affected regions read up to a frame stale — "wrong pixels, nothing the title waits for". **Enabled in launch v7.**
 - Second-round knobs (same stale-data class, test one at a time if FPS is still low): `LEONIDA_REFRESH_MAPPED_TEXTURES=0` (skip mapped-texture page refresh on read), `LEONIDA_TEXTURE_PAGE_CHECK=0` (skip page-validity check before texture reads). Both in `launch_tuned.sh` as commented options.
 
 ### Layer 5 — Binary patches (game side)
-- **Live set = all 23** (`patches/all-combined.json`): 5× arena GPU-reachable flag drops + XMemTransferMemory NOP + 17× PAGES_2M flag drops. Installed 2026-12-02; boot untested with the full set (known-good 6-patch backup: `game_scarlett_patched_6p_knowngood.exe` in game folder).
+- **Live set = known-good 6** (`patches/all-combined.json`): 5× arena GPU-reachable flag drops + XMemTransferMemory NOP. The 17 PAGES_2M drops (batch 2) were removed after the full 23-patch exe crashed instantly at boot — `PAGES_2M` selects 64 KiB AWE page granularity in leonida's xmem emulation, so dropping it breaks the ~6 GB arena mapping (`0x1100200000`) → exception 0x80000003. See `patches/004-drop-pages-2m-batch2.json` (marked DO NOT USE) and `docs/decompilation/uma-memory-manager.md`. Live exe: `game_scarlett_patched.exe` (= known-good 6p, sha256 `5676a82899ee1a5e...`; backup `game_scarlett_patched_6p_knowngood.exe`). Boot-verified in prior sessions (reaches world load).
 - Candidates once stable: resolution/render-scale forcing if DEVICE_TYPE=6 is insufficient; P2/P3 from UMA decomp (`FUN_14004c030` page-alloc batching, dual-heap pool shrink) — lower priority per Layer 4 verdict.
 
 ## Known failure modes & fixes (this session)
@@ -51,6 +51,7 @@ Log signature: `preparing per frame, the submitting thread: ~41 ms asking the wr
 | Black screen, audio only, at boot | Series S two-plane YUV presentation fails on NVIDIA Vulkan | `--series-x` console mode (single plane) |
 | 0.5–1 FPS + black world while "running" | **Local AI model loaded in LM Studio eating ~13 GB of the gaming GPU's VRAM** → texture allocations refused (`86 askings refused`) | Unload the AI model before playing; game recovers as VRAM frees |
 | Game exits after ~10 min, `title suspended; ending the title` | **Window was closed externally** (X click / Alt+F4) — leonida's correct lifecycle response | Don't close the window during load |
+| Instant crash at boot (exception 0x80000003 in xmem `map()`) | 23-patch exe: PAGES_2M drops are structural in leonida's xmem (64 KiB AWE pages), not a perf flag — arena mapping at `0x1100200000` no longer fits placeholders | Reverted to known-good 6-patch set; batch-2 file marked DO NOT USE |
 | Every run recompiles all pipelines | Cache only saved at clean teardown; runs die by kill -9 | `LEONIDA_STARTUP_CACHE_CHECKPOINTS=1` |
 
 ## Reproduce
