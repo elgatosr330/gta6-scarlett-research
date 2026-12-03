@@ -62,6 +62,19 @@ zero-copy memory) and 25–30+ fps on Windows … plus forks for 4 GB cards, Int
 Arc, 4-core CPUs, and Polaris GPUs; independent C# runtime five-star-recomp
 reaches first prison control at ~4 fps."*
 
+> **Update 2026-12-02**: the community index cited throughout this section
+> (`4lwayz/awesome-gta6-re`) now returns HTTP 404 — confirmed dead, cause not
+> determined. Live replacements: [portwatch-vi.xyz](https://portwatch-vi.xyz),
+> [vi.hails.app](https://vi.hails.app). See
+> [project-whiplash-and-similar.md](project-whiplash-and-similar.md) for
+> that check and for "Whiplash" (a prebuilt VIctory-lineage distribution, not
+> a repo) plus a deep dive on one specific finding: `mandy`'s own D3D12
+> runtime already ships, off by default, all five "renderer port" patches
+> the AMD `VIctory-7900XTX` fork is built around — and leonida's own
+> measurement log shows one of them (`LEONIDA_PORT_CONSTANTS`) is actively
+> harmful on NVIDIA (290 ms/frame) despite being free on the AMD rig it was
+> built for.
+
 ### 3.1 mandy — "Leonida Continued" ([ProjectLeonida/mandy](https://github.com/ProjectLeonida/mandy), GPLv3)
 
 The continuation of the DMCA'd Leonida project. Verified from its README
