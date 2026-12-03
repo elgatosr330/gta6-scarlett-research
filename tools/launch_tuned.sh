@@ -34,6 +34,10 @@ export LEONIDA_WINDOWS_BAR_MB=4096
 # Saves ~58 ms/frame of queue::execute from the title's render thread. Requires RELAY (we have 2).
 export LEONIDA_ASYNC_SUBMIT=1
 
+# === Ahead split: record buffer views + textures in parallel threads ===
+# Saves 8-13 ms/frame by not doing them sequentially.
+export LEONIDA_AHEAD_SPLIT=1
+
 # === Copy-back elision: skip PCIe copy-back for GPU-only buffers ===
 # Saves 31-38 ms/frame on submitting thread. Safe: sticky demotion if CPU reads detected.
 export LEONIDA_COPYBACK_ELIDE=1
