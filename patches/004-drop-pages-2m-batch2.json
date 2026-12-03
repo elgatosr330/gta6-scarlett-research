@@ -1,0 +1,111 @@
+{
+  "target": {
+    "sha256": "e95020b2fa4a721db3df59fdecf75621730ac559d8835252f6c3b658d5a08993",
+    "note": "game_scarlett_master.exe v1.0.2.1"
+  },
+  "description": "Batch 2: Drop PAGES_2M bit (0x20000000) from 17 XMemVirtualAlloc sites across 8 functions. Combined with batch 1 (5 sites in FUN_141e86440), all 22 pool allocation sites use regular 4KB pages. Reduces page-table overhead and large-page privilege requirements on discrete GPUs.",
+  "patches": [
+    {
+      "rva": "0x193e212",
+      "expect": "41 b8 00 30 00 20",
+      "bytes": "41 b8 00 30 00 00",
+      "note": "FUN_14193de10: MOV R8D,0x20003000 -> MOV R8D,0x3000 (drop PAGES_2M)"
+    },
+    {
+      "rva": "0x221639f",
+      "expect": "41 b8 00 20 40 20",
+      "bytes": "41 b8 00 20 40 00",
+      "note": "FUN_142216390: MOV R8D,0x20402000 -> MOV R8D,0x402000 (drop PAGES_2M)"
+    },
+    {
+      "rva": "0x24786ab",
+      "expect": "41 b8 00 10 40 20",
+      "bytes": "41 b8 00 10 40 00",
+      "note": "FUN_142478440: MOV R8D,0x20401000 -> MOV R8D,0x401000 (drop PAGES_2M)"
+    },
+    {
+      "rva": "0x1e6c198",
+      "expect": "41 b8 00 20 40 20",
+      "bytes": "41 b8 00 20 40 00",
+      "note": "FUN_141e6c110: MOV R8D,0x20402000 -> MOV R8D,0x402000 (drop PAGES_2M)"
+    },
+    {
+      "rva": "0x1e6c1b6",
+      "expect": "41 b8 00 20 40 20",
+      "bytes": "41 b8 00 20 40 00",
+      "note": "FUN_141e6c110: MOV R8D,0x20402000 -> MOV R8D,0x402000 (drop PAGES_2M)"
+    },
+    {
+      "rva": "0x1e6c265",
+      "expect": "41 b8 00 20 40 20",
+      "bytes": "41 b8 00 20 40 00",
+      "note": "FUN_141e6c110: MOV R8D,0x20402000 -> MOV R8D,0x402000 (drop PAGES_2M)"
+    },
+    {
+      "rva": "0x1e6c443",
+      "expect": "41 b8 00 20 40 20",
+      "bytes": "41 b8 00 20 40 00",
+      "note": "FUN_141e6c110: MOV R8D,0x20402000 -> MOV R8D,0x402000 (drop PAGES_2M)"
+    },
+    {
+      "rva": "0x1d6e636",
+      "expect": "41 b8 00 30 40 20",
+      "bytes": "41 b8 00 30 40 00",
+      "note": "FUN_141d6e620: MOV R8D,0x20403000 -> MOV R8D,0x403000 (drop PAGES_2M)"
+    },
+    {
+      "rva": "0x1d6e669",
+      "expect": "41 b8 00 30 40 20",
+      "bytes": "41 b8 00 30 40 00",
+      "note": "FUN_141d6e620: MOV R8D,0x20403000 -> MOV R8D,0x403000 (drop PAGES_2M)"
+    },
+    {
+      "rva": "0x1e1cff5",
+      "expect": "41 b8 00 20 40 20",
+      "bytes": "41 b8 00 20 40 00",
+      "note": "FUN_141e1cf60: MOV R8D,0x20402000 -> MOV R8D,0x402000 (drop PAGES_2M)"
+    },
+    {
+      "rva": "0x1e1d02b",
+      "expect": "41 b8 00 20 40 20",
+      "bytes": "41 b8 00 20 40 00",
+      "note": "FUN_141e1cf60: MOV R8D,0x20402000 -> MOV R8D,0x402000 (drop PAGES_2M)"
+    },
+    {
+      "rva": "0x5eb1faf",
+      "expect": "41 b8 00 20 40 20",
+      "bytes": "41 b8 00 20 40 00",
+      "note": "FUN_145eb1fa0: MOV R8D,0x20402000 -> MOV R8D,0x402000 (drop PAGES_2M)"
+    },
+    {
+      "rva": "0x5ba6c22",
+      "expect": "41 b8 00 30 40 20",
+      "bytes": "41 b8 00 30 40 00",
+      "note": "FUN_145ba6c10: MOV R8D,0x20403000 -> MOV R8D,0x403000 (drop PAGES_2M)"
+    },
+    {
+      "rva": "0x1e1d173",
+      "expect": "41 b8 00 30 00 20",
+      "bytes": "41 b8 00 30 00 00",
+      "note": "FUN_141e1cf60: MOV R8D,0x20003000 -> MOV R8D,0x3000 (drop PAGES_2M)"
+    },
+    {
+      "rva": "0x1e1d27a",
+      "expect": "41 b8 00 30 00 20",
+      "bytes": "41 b8 00 30 00 00",
+      "note": "FUN_141e1cf60: MOV R8D,0x20003000 -> MOV R8D,0x3000 (drop PAGES_2M)"
+    },
+    {
+      "rva": "0x1e1d35b",
+      "expect": "41 b8 00 30 00 20",
+      "bytes": "41 b8 00 30 00 00",
+      "note": "FUN_141e1cf60: MOV R8D,0x20003000 -> MOV R8D,0x3000 (drop PAGES_2M)"
+    },
+    {
+      "rva": "0x1e1d4c8",
+      "expect": "41 b8 00 30 00 20",
+      "bytes": "41 b8 00 30 00 00",
+      "note": "FUN_141e1cf60: MOV R8D,0x20003000 -> MOV R8D,0x3000 (drop PAGES_2M)"
+    }
+  ]
+}

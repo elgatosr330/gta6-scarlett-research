@@ -179,6 +179,45 @@ Each gets an `expect` byte sequence from v1.0.2.1 before it enters
 - [x] First patch candidate list with `expect` bytes (§6 items 1–3) → [patches/](../../patches/)
 - [x] Test patched exe in leonida runtime — **title scene: 60 fps, 19 draws/frame, no crashes** (2026-12-03, `game_scarlett_patched.exe` running under leonida + vkd3d-proton)
 - [ ] Test patched exe in gameplay scene (need input injection or user interaction to navigate past title)
+- [x] **Batch-2 PAGES_2M removal tested: UNSAFE** (2026-12-03). Removing 0x20000000 from XMemVirtualAlloc sites outside FUN_141e86440 breaks 2MB alignment required by GPU page tables. Crashes at RVA 0x1e6c29f (FUN_141e6c110) and 0xf2cc4b (other functions). **Only FUN_141e86440 handles its own alignment internally.** See §7 findings.
 - [ ] leonida card-budget experiment: raise budget, measure fps + VRAM high-water at a fixed spot (measurement contract §4) — title-scene A/B done (negative result: 1536 vs 8192 MB no difference; need gameplay)
 - [ ] Runtime-layer interface our patches assume (arena placement API, residency state queries) — must match what we actually build in Phase 1 of pc-port-landscape.md §5
 - [ ] D3D12ConfigureVirtualMemoryX replacement: define leonida-side VM config descriptor format, then patch the args at RVA 0x1e1cfe0
+
+## 8. Findings: PAGES_2M Alignment Constraint (2026-12-03)
+
+### What we learned
+
+Attempting to remove the PAGES_2M bit (0x20000000) from all 22 XMemVirtualAlloc sites
+crashed the game. Only the 5 sites in **FUN_141e86440** (the big pool allocator) can
+safely have this bit removed.
+
+### Why
+
+The PAGES_2M flag tells XMemVirtualAlloc to return 2MB-aligned memory in 2MB large pages.
+The game's GPU page table management **requires** this alignment for all allocation sites
+except FUN_141e86440, which manages its own sub-allocation grid internally.
+
+Crash evidence:
+- FUN_141e6c110 patches → INT3 at RVA 0x1e6c29f (immediately after the patched call)
+- Other function patches → INT3 at RVA 0xf2cc4b (later in init, alignment assertion)
+
+### Strategic implication
+
+**Binary patching of memory allocation flags has limited scope.** The safe set is:
+1. ✅ FUN_141e86440: 5× PAGES_2M drop (big pool allocator, self-managing alignment)
+2. ✅ XMemTransferMemory NOP: 1× call→MOV EAX,1 (no-op success return)
+3. ❌ All other XMemVirtualAlloc sites: PAGES_2M is **required** for GPU page table alignment
+
+### Where the real performance gain is
+
+The 10–15 FPS barrier is NOT caused by the PAGES_2M flag or pool allocation patterns.
+It's caused by **texture streaming over PCIe** — textures living in system RAM instead of
+GPU VRAM. The fix is:
+
+1. **VRAM budget tuning** (env vars): `LEONIDA_TEXTURE_BUDGET_MB=10000` keeps textures
+   in the 16 GB GPU VRAM instead of evicting them to system RAM at ~1.4 GB.
+2. **Leonida runtime changes**: per-page detile, bigger card budget for gameplay scenes,
+   APU→GPU compute offload.
+
+See [vram-tuning.md](vram-tuning.md) for the full strategy.
