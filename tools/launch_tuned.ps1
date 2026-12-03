@@ -32,7 +32,7 @@ param(
 
     # A/B variant: v10 is the baseline set; each other value adds exactly ONE switch
     # (mirrors the Linux wrappers tools/v11a_port_journal.sh etc.). One variable per run.
-    [ValidateSet("v10", "v11a", "v11b", "v12a")]
+    [ValidateSet("v10", "v11a", "v11b", "v11c", "v12a")]
     [string]$Variant = "v10"
 )
 
@@ -121,6 +121,7 @@ $env:LEONIDA_PUBLISH_ASKED   = "1"                     # port #8 (OUR patch): ke
 switch ($Variant) {
     "v11a" { $env:LEONIDA_PORT_JOURNAL = "1" }   # port #7; upstream re-measured -1.4 ms/frame 2026-12-02
     "v11b" { $env:LEONIDA_WIDE_HALF     = "1" }  # double ask-helper threads (fallback if watches barely move)
+    "v11c" { $env:LEONIDA_SUBMIT_SENDER = "1" }  # sender thread offloads the submitting thread; -0.8/-2.0 ms upstream
     "v12a" { $env:LEONIDA_PORT_CBV      = "1" }  # port #5; in-place CBVs; only port never measured on NVIDIA
 }
 

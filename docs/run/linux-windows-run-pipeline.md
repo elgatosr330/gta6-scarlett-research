@@ -153,8 +153,9 @@ model eats ~13 GB of the gaming GPU and caps the game at 0.5–1 fps with a blac
 |---|---------|--------------|---------------|-----------------|
 | 1 | v10 | `PUBLISH_ASKED=1` (Port #8, our patch) | `bash ~/leonida-tools/launch_tuned.sh` | `launch_tuned.ps1 -GameExe ... -Variant v10` |
 | 2 | v11a | + `PORT_JOURNAL=1` | `bash ~/leonida-tools/v11a_port_journal.sh` | `-Variant v11a` |
-| 3 | v11b | + `WIDE_HALF=1` — **only if** run 1's watch count barely moved | `bash ~/leonida-tools/v11b_wide_half.sh` | `-Variant v11b` |
-| 4 | v12a | + `PORT_CBV=1` | `bash ~/leonida-tools/v12a_port_cbv.sh` | `-Variant v12a` |
+| 3 | v11c | + `SUBMIT_SENDER=1` (sender thread offloads the submitting thread) | `bash ~/leonida-tools/v11c_submit_sender.sh` | `-Variant v11c` |
+| 4 | v11b | + `WIDE_HALF=1` — **only if** run 1's watch count barely moved | `bash ~/leonida-tools/v11b_wide_half.sh` | `-Variant v11b` |
+| 5 | v12a | + `PORT_CBV=1` | `bash ~/leonida-tools/v12a_port_cbv.sh` | `-Variant v12a` |
 
 **Each run:** reach the world, stand still ~3–5 min (steady state), quit cleanly.
 Then measure:

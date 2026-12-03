@@ -331,6 +331,27 @@ a new binary would confound it. Findings from scanning the delta:
    default). The only renderer port never measured on NVIDIA; AMD fork claims −4.7 ms (~22k
    fills). Independent of the watch/ask path → testable at any queue position. **v12a candidate;
    wrapper ready** (`tools/v12a_port_cbv.sh`, and `-Variant v12a` in `launch_tuned.ps1`).
+8. **Upstream's current play set vs our v10 (diffed 2026-12-03, `play-nvidia.ps1` @ origin/main).**
+   Their profile uses 100 switches; we use 78. Of the gap: most is launcher plumbing and
+   picture-quality toggles. Three performance-relevant findings:
+   - **`LEONIDA_SUBMIT_SENDER=1` — NEW v11c CANDIDATE.** Upstream measured it 2026-12-02 (the
+     same day as the PORT_JOURNAL re-measure; Series S, RTX 4070 Laptop, Core Ultra 7,
+     walking): frame median −0.79 ±1.81 / −1.96 ±1.27 ms of ~34–36; **submitting thread
+     −1.27/−2.47 ms** — the submitting thread is exactly where our ~340 ms/frame kernel asks
+     run. Single-variable status verified in OUR base: `shadow::relay()` is on by default
+     (stage 2), so with LATE_WAIT unset `late_stage()=3`, `relay_exact()=true` (RELAY unset →
+     stage 2), and we already set `RELAY_COPY=1` — all of SUBMIT_SENDER's prerequisites
+     (`relay_exact && relay_copy`, host.rs:7664) hold in v10. Wrapper ready:
+     `tools/v11c_submit_sender.sh`, `-Variant v11c`.
+   - **`LEONIDA_CARD_STEPS=2` — parked.** Their play set runs it (stage 2 = title-memory buffer
+     copies done on the card); off by default in our base (`host/card_steps.rs`). No standalone
+     A/B found in the delta — it ships bundled with RELAY=2 in their defaults. Test after the
+     rebase, when we're validating an upstream-aligned set anyway (would be a second variable).
+   - **`TEXTURE_NO_WAIT` discrepancy — noted, not acted on.** Their play set sets `=0`
+     ("textures are waited for: one loaded once at the start could stay empty for the run
+     otherwise"); we run `=1`. Changing it now would confound the queue; revisit post-rebase.
+   - Also measured-and-left-off upstream on our exact bottleneck path (do NOT add):
+     `REFRESH_NEXT` (+1.2 ms) and `WIDE_SPIN=30` (−0.6 ± 1.8, noise).
 
 **v11 stack proposal (after A/B interpretation, one variable at a time):** PORT_JOURNAL=1 →
 WIDE_HALF=1 (only if watches barely moved). ASK_ONCE removed from the stack — already on by
@@ -339,7 +360,7 @@ default in our base (item 3 above), so it was never an available lever. **Full A
 v11b (`WIDE_HALF`, only if watches barely moved) → v12a (`PORT_CBV`). Linux wrappers:
 `~/leonida-tools/v11a_port_journal.sh`, `v11b_wide_half.sh`, `v12a_port_cbv.sh` (each = v10 +
 exactly one switch, own log via `LEONIDA_LOG`; repo copies in `tools/`). Windows:
-`launch_tuned.ps1 -Variant v11a|v11b|v12a`. Then: rebase onto upstream main +
+`launch_tuned.ps1 -Variant v11a|v11b|v11c|v12a`. Then: rebase onto upstream main +
 re-apply Port #8 (low risk per item 6), rebuild, re-validate.
 
 ### Layer 5 — Binary patches (game side)
