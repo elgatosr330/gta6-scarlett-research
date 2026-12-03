@@ -138,3 +138,35 @@ leonida is designed around external vkd3d-proton + a DXGI that speaks
 - Texture state at title: card 961 MB used of ~1.6 GB budget; 481 textures
   placed in VRAM, 1179 (1.6 GB) still host-only — see the patch plan §5 for why
   that budget is the next lever.
+
+## 7. A/B queue (perf optimization — one variable per run)
+
+Full analysis and decision rules: `docs/research/perf-optimization-plan.md`
+(Layers 4c/4d). This section is just the operating procedure.
+
+**Precondition:** unload any local AI model from VRAM first (LM Studio) — a loaded
+model eats ~13 GB of the gaming GPU and caps the game at 0.5–1 fps with a black world.
+
+**Queue (in order; each run = baseline v9 numbers + exactly one switch):**
+
+| # | Variant | Extra switch | Linux command | Windows command |
+|---|---------|--------------|---------------|-----------------|
+| 1 | v10 | `PUBLISH_ASKED=1` (Port #8, our patch) | `bash ~/leonida-tools/launch_tuned.sh` | `launch_tuned.ps1 -GameExe ... -Variant v10` |
+| 2 | v11a | + `PORT_JOURNAL=1` | `bash ~/leonida-tools/v11a_port_journal.sh` | `-Variant v11a` |
+| 3 | v11b | + `WIDE_HALF=1` — **only if** run 1's watch count barely moved | `bash ~/leonida-tools/v11b_wide_half.sh` | `-Variant v11b` |
+| 4 | v12a | + `PORT_CBV=1` | `bash ~/leonida-tools/v12a_port_cbv.sh` | `-Variant v12a` |
+
+**Each run:** reach the world, stand still ~3–5 min (steady state), quit cleanly.
+Then measure:
+
+```sh
+L=~/leonida-tools/game_run_<variant>.log     # v10 uses game_run_tuned.log
+python3 tools/run_summary.py "$L"             # steady fps vs baseline 5.4 / median 183 ms
+grep 'copies per frame' "$L" | tail -5        # watch count: expect far fewer than 658 calls / ~340 ms
+```
+
+**Decision rules:** steady world ≥ ~10 fps → variant confirmed, keep it and move down
+the queue. Watch count barely moved after v10 → run v11b (unguarded pool). Visual
+corruption on any Port #8 run → `export LEONIDA_PUBLISH_ASKED=0` and restore the backup
+binary (`leonida.exe.bak-pre-port8-20261203`). After the queue: rebase onto upstream
+main + re-apply Port #8 (low risk, plan Layer 4d item 6), rebuild, re-validate.
