@@ -24,9 +24,10 @@ against a copy you already have.
 | TTPF texture-pool layout (BCPack/rANS surface data) | Spec merged from community sources; **pixel decoding still open** | [docs/formats/ttpf-spec.md](docs/formats/ttpf-spec.md) |
 | RDNA2 → DXIL shader lifter design | Stage-1 architecture doc | [docs/shaders/rdna2-dxil-lifter-design.md](docs/shaders/rdna2-dxil-lifter-design.md) |
 | PC port landscape + unified-memory (UMA) analysis for discrete-GPU rebuilds | Research write-up with verified sources and a phased rebuild blueprint | [docs/research/pc-port-landscape.md](docs/research/pc-port-landscape.md) |
-| XMem/UMA call-site inventory of `game_scarlett_master.exe` (Ghidra 12.1.4): **74 sites**, 29 imports, decoded flags/kinds | Done; first in-binary patch candidates identified | [docs/research/xmem-call-sites.md](docs/research/xmem-call-sites.md), [docs/research/uma-patch-plan.md](docs/research/uma-patch-plan.md) §5–6 |
+| XMem/UMA call-site inventory of `game_scarlett_master.exe` (Ghidra 12.1.4): **74 sites**, 29 imports, decoded flags/kinds | Done; first in-binary patches verified at 60 fps | [docs/research/xmem-call-sites.md](docs/research/xmem-call-sites.md), [docs/research/uma-patch-plan.md](docs/research/uma-patch-plan.md) §5–6 |
+| VRAM budget tuning for discrete GPU (the PCIe bottleneck fix) | **Key optimization**: keep textures in 16 GB VRAM instead of streaming over PCIe | [docs/research/vram-tuning.md](docs/research/vram-tuning.md), [tools/launch_tuned.sh](tools/launch_tuned.sh) |
 | Run pipeline: game boots and presents on Linux (Wine 11 + vkd3d-proton 3.1 + **DXVK 3.2 dxgi fix**), 60 fps title scene | Verified; Windows path documented | [docs/run/linux-windows-run-pipeline.md](docs/run/linux-windows-run-pipeline.md) |
-| First in-binary UMA patches: 5× pool-bit drops + 1× transfer NOP (verified `expect` bytes, applied to test copy) | **Patches created and verified**; pending runtime test | [patches/all-combined.json](patches/all-combined.json), [tools/apply_patches.py](tools/apply_patches.py) |
+| First in-binary UMA patches: 5× pool-bit drops + 1× transfer NOP (verified `expect` bytes, applied to test copy) | **Applied and running at 60 fps** (title scene verified) | [patches/all-combined.json](patches/all-combined.json), [tools/apply_patches.py](tools/apply_patches.py) |
 
 ## Repository layout
 
