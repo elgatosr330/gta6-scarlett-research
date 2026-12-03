@@ -113,8 +113,42 @@ impact/confidence/risk:
 290 ms/frame regression on the same-class RTX 4060 Ti); resuming broad game-binary XMem patching or
 more bottom-up decompilation (two independent attempts now agree it's a dead end); replacing
 `Shadow::nothing_new`/`update` in place instead of behind a switch; treating a single-run `PORT_CBV`
-result as confirmed. No game launches or file edits have been made for any of this yet — it is a
-plan for the next hands-on session.
+result as confirmed.
+
+### Layer 4b — Instrumentation BUILT (2026-12-03, ranks 3+4 done)
+The duplicate-locking pair and `ask_ahead` are now **measured in-tree**, not just hypothesized. Three
+diagnostics-gated counters were added to leonida's existing `SPLIT` array (`leonida-gpu/src/host.rs`,
+17→20 slots) so they flow automatically into both the per-frame log line and the A/B phase lines via
+`SPLIT_NAMES` — no new reporting code, zero cost when `diagnostics` is off:
+
+| Slot | Name | What it times |
+|---|---|---|
+| 17 | `shadow_nothing_new_ns` | every `Shadow::nothing_new` call (front retain + per-span `many` check), both `refresh_spans` and `flush_all` |
+| 18 | `shadow_update_ns` | every `Self::update`→`Shadow::update` call (the re-locking half of the pair) |
+| 19 | `ask_ahead_ns` | `watch::ask_ahead` + `ask_ahead_done` per-call sort/merge/journal-lock |
+
+The build is done and deployed: `cargo build --profile diag -p leonida --features diagnostics,mimalloc`
+→ `target/x86_64-pc-windows-msvc/diag/leonida.exe` (sha256 `d317aa43…`) copied to
+`~/tools/mandy/scripts/leonida.exe` (the runtime `play-linux.sh` execs). The pre-instrument binary is
+backed up at `leonida.exe.bak-pre-instrument-20261202`. **No behavior changed** — only timing was added;
+the game runs identically, it just now reports the split.
+
+**Measurement protocol (user runs with AI model ejected):**
+```sh
+bash ~/leonida-tools/launch_tuned.sh        # v8 + instrumented leonida.exe
+# reach world load / a standing save, let it run ~3-5 min so the per-frame lines settle
+L=~/leonida-tools/game_run_tuned.log
+# Per-frame cost of each half (ms/frame), from the "preparing per frame" line's A/B counters:
+grep -oP 'shadow_nothing_new_ns [0-9.]+|shadow_update_ns [0-9.]+|ask_ahead_ns [0-9.]+' "$L" | tail -20
+# Or, if using LEONIDA_AB phases (stand still ≥10 min): add to launch_tuned.sh
+#   export LEONIDA_AB=20,LEONIDA_PORT_GUARD,LEONIDA_PORT_GUARD_PLAN
+# and read the "A/B counters phase" lines — the three new names appear there too.
+```
+**Decision rule:** if `shadow_nothing_new_ns` + `shadow_update_ns` together are a meaningful share of
+the submit-thread's `refresh_ns` (the 14%+9% bucket in findings.md), implement the fused
+check-and-update path behind a new `LEONIDA_FUSE_UPDATE` switch and A/B it. If they're small, the
+duplicate locking is not the bottleneck and we stop there — no rewrite. This is measure-first,
+rewrite-second, exactly as rank 3 specified.
 
 ### Layer 5 — Binary patches (game side)
 - **Live set = known-good 6** (`patches/all-combined.json`): 5× arena GPU-reachable flag drops + XMemTransferMemory NOP. The 17 PAGES_2M drops (batch 2) were removed after the full 23-patch exe crashed instantly at boot — `PAGES_2M` selects 64 KiB AWE page granularity in leonida's xmem emulation, so dropping it breaks the ~6 GB arena mapping (`0x1100200000`) → exception 0x80000003. See `patches/004-drop-pages-2m-batch2.json` (marked DO NOT USE) and `docs/decompilation/uma-memory-manager.md`. Live exe: `game_scarlett_patched.exe` (= known-good 6p, sha256 `5676a82899ee1a5e...`; backup `game_scarlett_patched_6p_knowngood.exe`). Boot-verified in prior sessions (reaches world load).
