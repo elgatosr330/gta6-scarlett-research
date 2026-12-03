@@ -27,12 +27,31 @@ export LEONIDA_SPARE_CARD_MB=2048        # 2 GB spare for staging/upload buffers
 # Limits: 96 MB max in flight, batches of 16 MB / 64 textures per submission.
 export LEONIDA_UPLOAD_AHEAD=1
 
+# === Card Scratch Memory (per-frame constant buffers, job tables) ===
+# Without this: ~23,000 constant buffers/frame (9 MB) + job tables live in system RAM,
+#   GPU reads them over PCIe every frame. On Xbox this is unified memory (free).
+# With this: CPU writes directly to VRAM via resizable BAR (GPU_UPLOAD heap).
+# Default: only on when DXGI reports >= 9 GiB budget. Wine reports ~1.6 GB, so we force it.
+# Measured: -0.9 to -1.7 ms/frame on RTX 4060 Ti 16 GB.
+export LEONIDA_SCRATCH_CARD=1
+
+# === Card Buffer Threshold (which title buffers get VRAM copies) ===
+# default_card_limits_mb() uses DXGI budget to pick the tier:
+#   <= 12 GiB: min 16 MB, max 512 MB  ← We're stuck here (Wine reports ~1.6 GB)
+#   > 12 GiB:  min 4 MB,  max 2048 MB ← What our 16 GB GPU should get
+#   >= 20 GiB: min 1 MB,  max 8192 MB
+# LEONIDA_CARD_BUFFERS_MB=1536 (already set above) fixes the max.
+# This fixes the min: buffers >= 4 MB get VRAM copies (was 16 MB).
+export LEONIDA_CARD_BUFFERS_MIN_MB=4
+
 echo "=== Tuned Launch ==="
 echo "GPU: RTX 5060 Ti (16 GB VRAM)"
 echo "Texture budget: ${LEONIDA_TEXTURE_BUDGET_MB} MB in VRAM"
 echo "Spare card: ${LEONIDA_SPARE_CARD_MB} MB"
 echo "Texture keep mode: ${LEONIDA_TEXTURE_KEEP}"
 echo "Upload ahead: ${LEONIDA_UPLOAD_AHEAD}"
+echo "Scratch card: ${LEONIDA_SCRATCH_CARD}"
+echo "Card buffers min: ${LEONIDA_CARD_BUFFERS_MIN_MB} MB"
 echo "====================="
 
 cd /home/cj/tools/mandy/scripts

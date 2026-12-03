@@ -95,9 +95,29 @@ first used, causing a visible stall while PCIe transfers the data.
 | `LEONIDA_TEXTURE_BUDGET_MB` | (none → DXGI budget/4 ≈ 400 MB) | **10000** | Max bytes of textures in VRAM. Bypasses the broken DXGI report. |
 | `LEONIDA_TEXTURE_KEEP` | 1 (on) | **1** | Longer eviction timeouts when VRAM has room. |
 | `LEONIDA_SPARE_CARD_MB` | budget/16 clamped [?, 1 GiB] | **2048** | Reserved VRAM for staging/upload buffers. |
-| `LEONIDA_UPLOAD_AHEAD` | 0 (off) | **1** | Pre-upload textures on copy queue before needed. |
+| `LEONIDA_UPLOAD_AHEAD` | 0 (off) | **1** | Pre-upload textures on copy queue before needed. Eliminates PCIe stall. |
+| `LEONIDA_SCRATCH_CARD` | (auto: on if budget ≥9 GiB) | **1** | Per-frame constant buffers/job tables in VRAM via resizable BAR. Was off due to low DXGI report. -0.9 to -1.7 ms/frame. |
+| `LEONIDA_CARD_BUFFERS_MIN_MB` | (auto: 16 if budget ≤12 GiB) | **4** | Min buffer size for VRAM copy. Was 16 MB (conservative tier); now 4 MB (16 GB card tier). |
+| `LEONIDA_CARD_BUFFERS_MB` | (auto: 512 if budget ≤12 GiB) | **1536** | Max total buffer data in VRAM. Was 512 MB; now 1.5 GB. |
 | `LEONIDA_PRESENT_SMOOTH` | 0.9 | (default) | Smooths frame presentation intervals. |
 | `LEONIDA_FPS_CAP` | (none) | (not set) | Frame rate cap. Game self-caps at 60 in title. |
+
+### The Wine DXGI Budget Problem Affects Multiple Subsystems
+
+The low ~1.6 GB DXGI budget report doesn't just affect texture eviction — it
+puts leonida into the **conservative tier** for multiple subsystems:
+
+| Subsystem | ≤12 GiB tier (our default) | >12 GiB tier (what we need) | Fix |
+|-----------|---------------------------|----------------------------|-----|
+| Texture floor | budget/4 = 400 MB | 2 GB cap | `LEONIDA_TEXTURE_BUDGET_MB` |
+| Card buffer min size | 16 MB | 4 MB | `LEONIDA_CARD_BUFFERS_MIN_MB=4` |
+| Card buffer max total | 512 MB | 2048 MB | `LEONIDA_CARD_BUFFERS_MB=1536` |
+| Scratch in VRAM | Off (needs ≥9 GiB) | On | `LEONIDA_SCRATCH_CARD=1` |
+
+Each of these means per-frame data (constant buffers, job tables, texture metadata)
+stays in system RAM and crosses PCIe every frame instead of living in VRAM.
+On Xbox, all of this is unified memory — zero bus cost. These env vars restore
+that behavior on discrete GPU.
 
 ## Why This Breaks the 10–15 FPS Barrier
 
