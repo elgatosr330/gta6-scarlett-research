@@ -144,35 +144,48 @@ AMD fork's ports":** the mechanism is hardware/driver-dependent in a way the
 source-level description does not warn about, and only A/B measurement on the
 actual target card catches it.
 
-## 4. What this means for our own launch configuration
+## 4. What this means for our own launch configuration (updated 2026-12-02)
 
-Our launch script (`~/leonida-tools/launch_tuned.sh`, v7) sets neither
-`LEONIDA_PORT_GUARD` nor `LEONIDA_PORT_DESCRIPTORS` explicitly, and does not
-invoke `play-nvidia.ps1` (it is a Linux/Wine launch calling
-`~/tools/mandy/scripts/play-linux.sh`). Comparing actual defaults, as read
-from source on 2026-12-02:
+Our launch script (`~/leonida-tools/launch_tuned.sh`) calls
+`~/tools/mandy/scripts/play-linux.sh`, which sets only **16** defaults of its
+own (TEXTURE_NO_WAIT, RELAY=2, CARD_STEPS=2, DYNAMIC_SLOTS, PIPELINE_WAIT_MS,
+RENDER_SCALE=0.5, OWN_UPSCALER, BVH_MISS, CARD_BUFFERS_MIN_MB=1,
+CARD_BUFFERS_MB=1536, COMPOSE, NAN_SCRUB, AMBIENT_AIR=1.5, AMBIENT_MOST=2,
+COPY_SCOPED=1, PORT_DESCRIPTORS=1). The Windows `play-nvidia.ps1` profile
+(`d3d12/scripts/play-nvidia.ps1`, lines ~166–390) carries a **~45-switch
+measured play-set** that our Linux path never sees. Our v7 script was missing
+~30 of those, including the largest measured wins:
+`INDEX_HEAP_SPANS=1` (−4.8 ms walking), `INDIRECT_BATCH=4` (−2.15 ms),
+`FILL_TITLE=1` (kills 75 ms pipeline-emptying waits), `WC_NO_BACK=1`
+(91→~81 ms), `CARD_BUFFERS_MIN_KB=64` (120.7→94.7 ms standing),
+`SECTION_MB=16` (mapping 43.2→8.9 ms/frame), `STORE_BESIDE=1`
+(−0.56/−2.36/−1.7 ms), `PORT_GUARD=1`, `TEXTURE_HASH_BACKOFF=1`,
+`QUICK_FIND_WINDOWS=1`, plus the picture-correctness set (`PAIRED_FOR` 44
+hashes, `EARLY_DEPTH`, `SHOW_AFTER`, `AMBIENT*`, `STATIC_SAMPLERS_LINEAR`).
 
-- **`PORT_DESCRIPTORS` is already on for us**, inherited from
-  `play-linux.sh:83`'s own `set_default LEONIDA_PORT_DESCRIPTORS 1` — this
-  one we get "for free" regardless of our own script.
-- **`PORT_GUARD` is *not* on for us.** It is set only in the Windows
-  `play-nvidia.ps1` profile (line 184), which our Linux launch path never
-  runs. `findings.md`'s own re-measurement (§3 above) found a small but
-  real, reproducible gain from it on the *same* NVIDIA 4060 Ti/6-core class
-  of hardware this script targets (RTX 5060 Ti, more cores) — this is a
-  plausible, evidence-backed candidate to add explicitly
-  (`export LEONIDA_PORT_GUARD=1`) to `launch_tuned.sh`.
-- **`PORT_CBV` is an open experiment, not a known negative.** Unlike port 1,
-  nothing in `findings.md` says it was tried and failed on NVIDIA — it
-  simply was never run through the A/B harness there. The AMD fork's own
-  claim (-4.7 ms, ~22,000 fills/frame eliminated) is a different mechanism
-  than port 1 (it reads *constant buffers* in place, not the whole
-  32-bit graphics heap), so port 1's NVIDIA failure does not automatically
-  predict its outcome — but it should be measured, not assumed, before use.
+**v8 (this session) closes that gap:** `launch_tuned.sh` now exports the full
+play-set with per-switch measured-effect comments. Two corrections made along
+the way:
 
-**No change has been made to `launch_tuned.sh` or any patch set in this
-research session** — pure-research mode is in effect; this section records
-candidates for a future tuning pass, not actions taken.
+- **`LEONIDA_SUBMIT_ASYNC=4` was a dead variable.** No such switch exists in
+  source or `switches.md`. The real one is `LEONIDA_ASYNC_SUBMIT`, and its
+  value must be exactly `"1"` (`leonida-gpu/src/queue/behind.rs:810`). It also
+  turns on **automatically when `THIN=1`** (same line:
+  `env ASYNC_SUBMIT==1 || thin::wanted()`), gated by `started()` which needs
+  `late_free_present()` (= relay stage > 2) and `cuts()` (default on).
+  Since `play-linux.sh` sets `LEONIDA_RELAY=2` → `relay()` true →
+  `late_stage()=3`, **the async-submit prerequisites are already met in our
+  launch path** — so `THIN=1` alone activates thin lists + async submit.
+v8 exports both explicitly for clarity.
+- **`PORT_GUARD` is now on for us.** v7 inherited it from nowhere (Linux
+  path); v8 sets it explicitly per the §3 re-measurement (−0.47±0.18 ms).
+- **`PORT_CBV` remains off** — genuinely untested territory (§6, item 2);
+  flagged as the next A/B candidate.
+- **`PORT_CONSTANTS` stays off** — catastrophic on NVIDIA (290 ms/frame,
+  §3); hardware-dependent, do not enable without A/B on our 5060 Ti.
+
+Pure-research mode is in effect: v8 is config-only, no game was launched this
+session. User must test with the local AI model ejected (VRAM contention).
 
 ## 5. Other projects briefly touched this session
 
@@ -207,15 +220,20 @@ candidates for a future tuning pass, not actions taken.
 
 ## 6. Open questions / candidates for a future tuning pass
 
-(Research only — nothing below has been attempted this session.)
+(Research only — nothing below has been attempted this session; v8 is pending
+user test with AI model ejected.)
 
-1. Measure `LEONIDA_PORT_GUARD=1` alone, A/B, on our actual RTX 5060 Ti rig —
-   `findings.md` gives every methodology detail needed (`LEONIDA_AB`, 4 s
-   phases, medians over ~150 phases) to reproduce the 4060 Ti result or find
-   it doesn't transfer.
-2. Measure `LEONIDA_PORT_CBV=1` (+ `_PLACE`) the same way — genuinely
-   untested territory per `findings.md`/`switches.md`, not a known-bad port
-   the way `PORT_CONSTANTS` is.
+1. **`LEONIDA_PORT_CBV=1` (+ `_PLACE`) A/B** — the main open experiment.
+   Genuinely untested territory per `findings.md`/`switches.md`; not a
+   known-bad port the way `PORT_CONSTANTS` is. The AMD fork's own claim
+   (−4.7 ms, ~22,000 fills/frame eliminated) is a different mechanism than
+   port 1 (reads *constant buffers* in place, not the whole 32-bit graphics
+   heap), so port 1's NVIDIA failure does not automatically predict its
+   outcome. Use `LEONIDA_AB=PORT_CBV,<switch>` for runtime A/B toggling.
+2. **v8 vs v7 A/B on our RTX 5060 Ti** — the full play-set is new to our
+   launch path; confirm it doesn't regress anything and quantify the gain.
+   `findings.md` gives every methodology detail (`LEONIDA_AB`, 4 s phases,
+   medians over ~150 phases).
 3. Do **not** enable `LEONIDA_PORT_CONSTANTS` without first checking whether
    our GPU class behaves like the 4060 Ti (catastrophic) or the 7900 XTX
    (free) — this is exactly the kind of hardware-dependent result that

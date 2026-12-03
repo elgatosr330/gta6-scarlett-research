@@ -22,7 +22,7 @@ Status: **working prototype achieved** (2026-12-03). Game boots → account pick
 - Known NVIDIA driver quirk (documented for **RTX 5060 Ti**, driver 610.88): large seed caches stop growing → hits come only from the driver's own disk cache. Remedy if we hit it: keep seeds small / rely on session file only (`pipeline_cache.bin` absent).
 
 ### Layer 2 — NVIDIA device profile (launch v4, verified stable)
-- `LEONIDA_SUBMIT_ASYNC=4` — replay + vkQueueSubmit leave the title's thread (our old `LEONIDA_ASYNC_SUBMIT` var was a dead name; this is the real one).
+- ~~`LEONIDA_SUBMIT_ASYNC=4`~~ — **DEAD VARIABLE, removed in v8.** No such switch exists in leonida source or `switches.md`. The real one is `LEONIDA_ASYNC_SUBMIT`, value must be exactly `"1"` (`leonida-gpu/src/queue/behind.rs:810`). It also auto-enables when `THIN=1` (same line), gated by relay stage > 2 — which our path already meets via `play-linux.sh`'s `RELAY=2`. v8 exports both `THIN=1` and `ASYNC_SUBMIT=1` explicitly.
 - `LEONIDA_DEVICE_TYPE=6` — game believes it is Series S → lower internal resolution than the Series X default. Independent of leonida's `--series-x` presentation mode (that one fixes two-plane YUV black screen on NVIDIA).
 - `LEONIDA_FRAME_PACING=1`, `LEONIDA_PRESENT_NO_TEAR=1`, `LEONIDA_MAP_READBACK=1`, `LEONIDA_SERIAL_BIG_COMPILES=0` — documented NVIDIA present/compile profile.
 - `LEONIDA_COMPILE_THREADS=16`, `LEONIDA_COMPILE_HEAVY_MAX=14` — parallel big-pipeline builds on our 16-core CPU.
@@ -40,6 +40,74 @@ Log signature: `preparing per frame, the submitting thread: ~41 ms asking the wr
 - Second-round knobs (same stale-data class, test one at a time if FPS is still low): `LEONIDA_REFRESH_MAPPED_TEXTURES=0` (skip mapped-texture page refresh on read), `LEONIDA_TEXTURE_PAGE_CHECK=0` (skip page-validity check before texture reads). Both in `launch_tuned.sh` as commented options.
 - **2026-12-02 finding — leonida already ships the "UMA renderer port" patches this plan was aiming to (re)build** (see [project-whiplash-and-similar.md](project-whiplash-and-similar.md)): five `LEONIDA_PORT_*` switches, ported with GPL attribution from the AMD `VIctory-Belobug-AMD`/`VIctory-7900XTX` lineage, sit off-by-default in `leonida-gpu`. Per leonida's own `docs/findings.md` A/B log on an NVIDIA rig: `PORT_DESCRIPTORS` is a small proven win (already inherited via `play-linux.sh`'s own default, **nothing for us to change**); `PORT_GUARD` is a small proven win but is **only set in the Windows `play-nvidia.ps1` profile**, not in our Linux launch path — a candidate to add to `launch_tuned.sh`; `PORT_CBV` is untested (neither proven nor disproven) on NVIDIA; `PORT_CONSTANTS` is a **confirmed regression** (290 ms/frame) on NVIDIA despite being free on the AMD dev rig it was built for — do not enable it here without first A/B-measuring it on our own card. None of this has been applied yet (found during a pure-research pass); Layer 4's next concrete action is to A/B `PORT_GUARD` and `PORT_CBV` on our RTX 5060 Ti the way leonida's own log does.
 
+### Layer 4 — ranked next actions (2026-12-03 workflow synthesis)
+
+Three independent investigations (leonida-gpu source read, a second game-binary decompilation
+attempt, and a measurement-protocol build) converged: **the remaining win is in leonida-gpu's own
+open Rust source, not the game binary.** Two separate decompilation passes now independently agree
+the game's XMem/UMA arenas are built once at startup and never touched per-frame (this doc's own
+[uma-memory-manager.md](../decompilation/uma-memory-manager.md) verdict, reconfirmed by a fresh
+top-down/bottom-up attempt that hit the same dead end — see "parked" below). Ranked by
+impact/confidence/risk:
+
+1. **A/B `LEONIDA_PORT_GUARD` + `LEONIDA_PORT_GUARD_PLAN` on this rig — do this first.** Confirmed
+   mechanism, zero rebuild: our diagnostics-enabled `leonida.exe`
+   (`~/leonida-tools/build_leonida3.log`, `--features diagnostics,mimalloc`) already supports
+   `LEONIDA_AB=<seconds>,<switch>[,<switch>]` mid-run toggling (`leonida-gpu/src/ab.rs`,
+   `watch.rs:1547`). Add to `launch_tuned.sh`:
+   ```
+   export LEONIDA_AB=20,LEONIDA_PORT_GUARD,LEONIDA_PORT_GUARD_PLAN
+   ```
+   Stand still at one save for ≥10 minutes (repeat with `LEONIDA_AB=4,...` for a faster, noisier
+   read), then from `~/leonida-tools/game_run_tuned.log`:
+   ```bash
+   L=~/leonida-tools/game_run_tuned.log
+   for pat in 'on \[\]:' 'on \[LEONIDA_PORT_GUARD\]:' 'on \[LEONIDA_PORT_GUARD_PLAN\]:' 'on \[LEONIDA_PORT_GUARD LEONIDA_PORT_GUARD_PLAN\]:'; do
+     echo -n "$pat -> "; grep -P "$pat" "$L" | grep -oP 'median \K[0-9.]+' | awk '{s+=$1;n++} END{printf "median=%.2f n=%d\n", s/n, n}'
+   done
+   ```
+   PORT_GUARD already has a same-vendor/same-class (RTX 4060 Ti) proven win to corroborate against
+   — this either confirms a near-free win on the 5060 Ti or cheaply rules it out.
+2. **A/B `LEONIDA_PORT_CBV` — same session, lower confidence.** Unlike `PORT_GUARD`, `PORT_CBV` is
+   read as a **static env var at shader-translation time** (`leonida-shader/src/emit/shader.rs:355`)
+   — it cannot be toggled mid-run with `LEONIDA_AB`; only `LEONIDA_PORT_CBV_PLACE` can. Protocol:
+   Run A = current baseline (no CBV). Run B = `export LEONIDA_PORT_CBV=1` +
+   `export LEONIDA_AB=20,LEONIDA_PORT_CBV_PLACE`. Compare frame times from consecutive `"frame
+   presented"` log timestamps (drop the first ~60 frames — compile warmup). Treat the Run A vs
+   Run B comparison as a **first data point, not confirmation** (unpaired, cross-run; `PORT_CBV` has
+   zero prior NVIDIA measurements anywhere).
+3. **Instrument (don't yet rewrite) `Shadow::nothing_new`/`Shadow::update` duplication** —
+   `leonida-gpu/src/shadow.rs` (`nothing_new` ~5815, `update` ~5772), called back-to-back from
+   `Batch::refresh_spans`'s per-span closure (`host.rs` ~12449-12455): `nothing_new` takes the
+   `pending` mutex + a `copied` read-lock, and when it returns `false`, `update` re-takes the *same*
+   `pending` mutex with the same filter, then re-takes `copied` as a write-lock. No existing
+   `LEONIDA_*` switch isolates this; it sits inside the single largest named submit-thread profiling
+   bucket in `findings.md` (14% "refreshes of copies by span" + 9% `Shadow::update`). Add
+   diagnostics-gated timers around this pair first to get a real cost split; only then implement a
+   fused check-and-update path behind a new `LEONIDA_FUSE_UPDATE` switch and A/B it — never replace
+   the originals outright (the `GUARDED`/`NOT_WATCHED`/`watched` state transitions are intricate).
+4. **Same instrumentation pass, also time `ask_ahead`'s per-call sort/merge/journal-lock**
+   (`host.rs` ~12437-12440, `watch.rs` ~856-924, called once per `Batch::refresh_front`, dozens of
+   times a frame) — lower confidence than #3, fold into the same measurement pass rather than
+   implementing independently.
+5. **Parked: the game-binary asset-manager/streaming-rate thread.** A second, independent
+   decompilation attempt (top-down from the known XMem call sites, plus a whole-binary search for
+   1/60 and 1/30 frame-budget float constants) hit the same dead end as the first: the entry points
+   available (`FUN_14004c030`, generic VM-commit-with-refcount, 3,616 call sites; the frame-time
+   constants, 90-100+ referencing functions each) are engine-generic, not streaming-specific —
+   bottom-up tracing diverges instead of converging. If ever resumed, the correct method is top-down:
+   find the `Present`/`ExecuteCommandLists` import thunk (`mcp__rea__inspect_pe_imports`), get its
+   callers (`procedure_callers`), then intersect that call tree against the known streaming globals
+   (page directory `0x1471b63f0`, counter `0x1471b6408`) via `xrefs` — not worth a dedicated session
+   until ranks 1-4 are exhausted.
+
+**Explicitly avoid:** enabling `LEONIDA_PORT_CONSTANTS` without rig-specific A/B proof (confirmed
+290 ms/frame regression on the same-class RTX 4060 Ti); resuming broad game-binary XMem patching or
+more bottom-up decompilation (two independent attempts now agree it's a dead end); replacing
+`Shadow::nothing_new`/`update` in place instead of behind a switch; treating a single-run `PORT_CBV`
+result as confirmed. No game launches or file edits have been made for any of this yet — it is a
+plan for the next hands-on session.
+
 ### Layer 5 — Binary patches (game side)
 - **Live set = known-good 6** (`patches/all-combined.json`): 5× arena GPU-reachable flag drops + XMemTransferMemory NOP. The 17 PAGES_2M drops (batch 2) were removed after the full 23-patch exe crashed instantly at boot — `PAGES_2M` selects 64 KiB AWE page granularity in leonida's xmem emulation, so dropping it breaks the ~6 GB arena mapping (`0x1100200000`) → exception 0x80000003. See `patches/004-drop-pages-2m-batch2.json` (marked DO NOT USE) and `docs/decompilation/uma-memory-manager.md`. Live exe: `game_scarlett_patched.exe` (= known-good 6p, sha256 `5676a82899ee1a5e...`; backup `game_scarlett_patched_6p_knowngood.exe`). Boot-verified in prior sessions (reaches world load).
 - Candidates once stable: resolution/render-scale forcing if DEVICE_TYPE=6 is insufficient; P2/P3 from UMA decomp (`FUN_14004c030` page-alloc batching, dual-heap pool shrink) — lower priority per Layer 4 verdict.
@@ -55,10 +123,36 @@ Log signature: `preparing per frame, the submitting thread: ~41 ms asking the wr
 | Instant crash at boot (exception 0x80000003 in xmem `map()`) | 23-patch exe: PAGES_2M drops are structural in leonida's xmem (64 KiB AWE pages), not a perf flag — arena mapping at `0x1100200000` no longer fits placeholders | Reverted to known-good 6-patch set; batch-2 file marked DO NOT USE |
 | Every run recompiles all pipelines | Cache only saved at clean teardown; runs die by kill -9 | `LEONIDA_STARTUP_CACHE_CHECKPOINTS=1` |
 
+### Layer 6 — leonida full NVIDIA play-set (launch v8, this session)
+v7 was missing ~30 of the ~45 measured switches in `play-nvidia.ps1`'s `$settings`
+hashtable. v8 now exports them all with per-switch measured-effect comments:
+
+| Switch | Value | Measured effect (mandy findings.md) |
+|---|---|---|
+| `INDEX_HEAP_SPANS` | 1 | −4.8 ms walking (largest in set) |
+| `INDIRECT_BATCH` | 4 | −2.15 ms |
+| `FILL_TITLE` | 1 | kills 75 ms pipeline-emptying waits |
+| `WC_NO_BACK` | 1 | 91→~81 ms |
+| `CARD_BUFFERS_MIN_KB` | 64 | 120.7→94.7 ms standing |
+| `SECTION_MB` | 16 | mapping 43.2→8.9 ms/frame |
+| `STORE_BESIDE` | 1 | −0.56/−2.36/−1.7 ms |
+| `PORT_GUARD` | 1 | −0.47±0.18 ms (now on for Linux path) |
+| `TEXTURE_HASH_BACKOFF` | 1 | reduces hash lookup stalls |
+| `QUICK_FIND_WINDOWS` | 1 | faster window search |
+| `THIN` / `THIN_THREADS` | 1 / 6 | thin lists + async submit auto-enable |
+| `PAIRED_FOR` (44 hashes) | — | picture-correctness: paired descriptor sets |
+| `EARLY_DEPTH`, `SHOW_AFTER` | 1 | depth/present ordering correctness |
+| `AMBIENT_AIR` / `AMBIENT_MOST` | 1.5 / 2 | ambient light sampling (inherited from play-linux.sh) |
+| `STATIC_SAMPLERS_LINEAR` | 'PS_Composite' | linear sampler binding for composite pass |
+
+**Not enabled:** `PORT_CONSTANTS` (catastrophic on NVIDIA, 290 ms/frame),
+`PORT_JOURNAL` (no gain measured), `CARD_AWAKE` (+2.14 ms regression).
+**Next A/B candidate:** `PORT_CBV=1` — genuinely untested on NVIDIA.
+
 ## Reproduce
 
 ```sh
-bash /home/cj/leonida-tools/launch_tuned.sh   # v7: + REFRESH_PER_FRAME=1
+bash /home/cj/leonida-tools/launch_tuned.sh   # v8: full leonida NVIDIA play-set + THIN/async submit
 # account picker → Enter → world load (5–7 min first run, faster as cache warms)
 # log: /home/cj/leonida-tools/game_run_tuned.log
 ```

@@ -16,7 +16,7 @@ of this repository; the URLs below let anyone re-fetch them.
 | Date | Event | Source / confidence |
 |---|---|---|
 | 2026-11-20 | Xbox Series build of GTA VI "publicly distributed" (leak) | Take-Two DMCA notice text, [verified] — see §2. The leaked package analyzed in this repo is v1.0.2.1 (`GTA6.Xbox.v1.0.2.1-CYBERLEEK`). |
-| 2026-11-23 | Executable becomes the focus of porting work; community index notes translation layers "active since the executable leaked on 2026-11-23" | [awesome_gta6_re.md](https://github.com/4lwayz/awesome-gta6-re) (CC0, updated through 2026-12-01), accessed 2026-12-01 |
+| 2026-11-23 | Executable becomes the focus of porting work; community index notes translation layers "active since the executable leaked on 2026-11-23" | [portwatch-vi.xyz](https://portwatch-vi.xyz) (live tracker, `data/tracker.json`), accessed 2026-12-02. Original source `4lwayz/awesome-gta6-re` now 404. |
 | 2026-11-24 | Take-Two DMCA vs `ItsNotRexed/Leonida` — entire network of **3,007 repositories** disabled by GitHub | [verified] from the notice text (fetched copy); GitHub's processing note states the takedown was applied to "the entire network of 3,007 repositories" |
 | 2026-11-28/30 | `mandy` ("Leonida Continued") maintainer measures open-world playability: 16–18 fps (RTX 4060 Ti), 14–16 fps (RX 6800) | [verified] from mandy README, accessed 2026-12-01 — see §3.1 |
 | 2026-12-01 | Take-Two DMCA wave: the github.com/dmca December listing shows **12 Take-Two notices** that day, including against `Marvisak/VIctory` and its fork network (one fetched notice targets `TaynanGT/Vice-Tay`, a 156-repo network) | [verified] for the Vice-Tay notice text; the VIctory-specific takedown is per the github.com/dmca listing checked 2026-12-01 |
@@ -55,12 +55,13 @@ repo strictly in the docs+tools category — see [CONTRIBUTING.md](../../CONTRIB
 
 ## 3. The port ecosystem (state of play, 2026-12-01)
 
-The community index [awesome_gta6_re.md](https://github.com/4lwayz/awesome-gta6-re)
-(CC0) is the best single map; its summary line: *"surviving VIctory forks lead
+The community tracker [portwatch-vi.xyz](https://portwatch-vi.xyz)
+(`data/tracker.json`, 45 efforts tracked) is the best single map (the original
+`4lwayz/awesome-gta6-re` index now 404s); its summary line: *"surviving VIctory forks lead
 at up to ~44 rendered fps at 1080p on Linux (VIctory-xmem with patched RADV
 zero-copy memory) and 25–30+ fps on Windows … plus forks for 4 GB cards, Intel
 Arc, 4-core CPUs, and Polaris GPUs; independent C# runtime five-star-recomp
-reaches first prison control at ~4 fps."*
+reaches first prison control at ~4 fps."**
 
 > **Update 2026-12-02**: the community index cited throughout this section
 > (`4lwayz/awesome-gta6-re`) now returns HTTP 404 — confirmed dead, cause not
@@ -149,12 +150,12 @@ Verified from its README (accessed 2026-12-01):
 | [victory-memory-stack](https://github.com/skornuta/victory-memory-stack) | Patch series for any VIctory fork (each patch behind an off-by-default switch, with a porting guide). On RTX 5080 at Series X 4K: VRAM ~12.6 → **8.55 GB**, private commit ~26 → 20.5 GB at the same frame rate and picture (self-reported, one machine). |
 | [cool_fox](https://github.com/DoubleGhosty/cool_fox) | "Defers texture work under memory pressure, allocates mip levels on demand (**up to 3 GB VRAM saved**)"; ships a 4 GB preset (`-SkipRayWork` cuts RTX 3050 4 GB GPU time from 128 → 67 ms). |
 | [VIctory-LITE](https://github.com/vix0e0e/VIctory-LITE) | Targets **4 GB VRAM / 16 GB RAM** (GTX 1650): texture mip caps, half-resolution 3D with 1080p menus, WDDM shared-memory guards. Reports 6.9 fps avg on that hardware. |
-| [five-star-recomp](https://github.com/4lwayz/awesome-gta6-re) (see index) | Independent C# runtime; first prison control at ~4 fps — useful as an architecture contrast, not a performance reference. |
+| five-star-recomp | Independent C# runtime; first prison control at ~4 fps — useful as an architecture contrast, not a performance reference. (Original index link dead.) |
 
-Trackers worth watching: [PortWatch VI](https://github.com/4lwayz/portwatch-vi)
-(single ladder + DMCA log), [Port Tracker](https://vi.hails.app/) (ranks ~119
-ports every ten minutes from multi-user GitHub issue confirmations),
-[Does Leonida Boot?](https://doesleonidaboot.com/race).
+Trackers worth watching: [PortWatch VI](https://portwatch-vi.xyz)
+(single ladder + DMCA log, `data/tracker.json`), [Port Tracker](https://vi.hails.app/)
+(ranks ~8,500 ports across ~2,400 games every ten minutes from multi-user GitHub
+issue confirmations), [Does Leonida Boot?](https://doesleonidaboot.com/race).
 
 ## 4. Unified memory on Scarlett — what the game actually assumes
 
@@ -296,9 +297,10 @@ Accessed 2026-12-01 unless noted:
 4. [lobomfz/VIctory-xmem](https://github.com/lobomfz/VIctory-xmem) README —
    fetched full text (zero-copy RADV mapping, residency paging knobs, 44 fps
    result). GPL-3.0-or-later.
-5. [awesome_gta6_re.md](https://github.com/4lwayz/awesome-gta6-re) community
-   index (CC0; updated through 2026-12-01) — ecosystem map, fork FPS numbers,
-   OpenEra / victory-memory-stack / cool_fox / VIctory-LITE entries, trackers.
-   Self-reported project numbers are attributed as such above.
+5. [portwatch-vi.xyz](https://portwatch-vi.xyz) community tracker
+   (`data/tracker.json`, 45 efforts; verified live 2026-12-02) — ecosystem map,
+   fork FPS numbers, OpenEra / victory-memory-stack / cool_fox / VIctory-LITE
+   entries. Original `4lwayz/awesome-gta6-re` index now HTTP 404 (confirmed
+   2026-12-02). Self-reported project numbers are attributed as such above.
 6. Local analysis: [docs/findings.md](../findings.md), `data/inspect-pe-*.json`
    (this repository).
