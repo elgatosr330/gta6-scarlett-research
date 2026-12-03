@@ -47,6 +47,14 @@ export LEONIDA_CARD_RESERVE_BUDGETS=1
 # lock, causing 300-3708 ms frame stalls during world streaming.
 export LEONIDA_TEXTURE_NO_WAIT=1
 
+# === Join copies: merge consecutive buffer copies into one kernel call ===
+# Saves ~19 ms/frame: 14,042 kernel calls/frame become far fewer.
+export LEONIDA_JOIN_COPIES=1
+
+# === Wide merge: 8-thread parallel buffer comparison/merge ===
+# Speeds up CPU-side buffer landing with parallel threads.
+export LEONIDA_WIDE_MERGE=1
+
 # === Copy-back elision: skip PCIe copy-back for GPU-only buffers ===
 # Saves 31-38 ms/frame on submitting thread. Safe: sticky demotion if CPU reads detected.
 export LEONIDA_COPYBACK_ELIDE=1
