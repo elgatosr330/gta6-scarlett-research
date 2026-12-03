@@ -38,6 +38,10 @@ export LEONIDA_ASYNC_SUBMIT=1
 # Saves 8-13 ms/frame by not doing them sequentially.
 export LEONIDA_AHEAD_SPLIT=1
 
+# === Card reserve budgets: keep full buffer+window VRAM reservations ===
+# Without this, CARD_WINDOWS_MB gets zeroed when textures fill the card.
+export LEONIDA_CARD_RESERVE_BUDGETS=1
+
 # === Copy-back elision: skip PCIe copy-back for GPU-only buffers ===
 # Saves 31-38 ms/frame on submitting thread. Safe: sticky demotion if CPU reads detected.
 export LEONIDA_COPYBACK_ELIDE=1
