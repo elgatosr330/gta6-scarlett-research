@@ -358,6 +358,15 @@ issued per frame; 208–321 land. The rest fall into three buckets:
    the clamp gives up on this game's argument layouts) — no env-var knob exists. Parked until the
    A/B queue finishes; it is where most of the missing picture is.
 
+**Ready to run — `tools/v13a_rt_visibility.sh`** (also at `~/leonida-tools/`): byte-identical
+to the v10 launcher except the RT skip list is dropped and `LEONIDA_BVH_BUILDER=1` is set, with a
+separate log (`game_run_rt.log`) so it never clobbers A/B data. Rationale: without the builder the
+~1,000 `CS_RaytracingResolve` shaders "shade no hits" (`make.rs::left_out` docs) — they are skipped
+by design; *with* the builder they light the picture (buckets 1+2). Upstream fork measured this
+path working on an RTX 4060 Ti (21.9 fps, Series S mode). Expected cost: +60–91 ms/frame (mandy's
+RT on/off number, pre-builder) → ~3–4 fps steady world with actual visibility. Run it *after* the
+clean v10 A/B re-run; judge it on "can we see the game", not fps.
+
 A visible 10 fps beats an invisible 30: once Port #8 is confirmed (or not), coverage work becomes
 the primary target for "actually see the game".
 
