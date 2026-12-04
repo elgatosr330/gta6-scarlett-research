@@ -1,7 +1,7 @@
 # The Opus audio stall: a lost wakeup on an auto-reset event
 
-**Date:** 2026-12-04. **Status:** defect confirmed by code reading; fix built;
-**not yet verified against the symptom.**
+**Date:** 2026-12-04. **Status: real defect, but INERT for this title.** See
+"The fix cannot have helped" below. The stall it was meant to explain persists.
 
 ## How the symptom was narrowed down
 
@@ -104,3 +104,53 @@ they cannot flood the way `leonida_gpu::draw=debug` did at 136 MB in 75 s:
 - a periodic decode counter carrying both refusal totals
 - `commands_per_stream` on the connect line -- **measured: 2**, the minimum of
   the permitted 1-16, so the queue is shallow and easy to fill
+
+
+---
+
+# The fix cannot have helped: this title never creates the event
+
+Run 6, with the re-signal in place: **audio cut anyway**, same shape (steady
+500.0 decodes/s, then a dead stop with rendering steady at 13.5-13.9 fps).
+
+Then the reason, from the connect line and the constants:
+
+```
+audio decoder connected ... options=1 commands_per_stream=2       (our title)
+const RESULT_EVENT: u32 = 8;                                      (apu.rs:48)
+```
+
+`1 & 8 == 0`. The event is created only `if input.options & RESULT_EVENT != 0`
+(`apu.rs:254`), so for this title `connection.event` is **null**. The
+`SetEvent` at `apu.rs:436` never fires, and the re-signal added here sits behind
+the same `!connection.event.is_null()` guard. **It is dead code for this
+title.** It remains a correct fix for a title that does set the bit, which is
+why it stays in the patch -- but it has nothing to do with our cutout, and the
+`RESULT_EVENT` bit should have been checked against `options=1` before building.
+
+## What that leaves
+
+This title **polls** for results (`XApuGetResultCount` / `XApuDequeueResult`).
+Those two functions are **byte-for-byte the same semantics in darner**, so the
+polling path is not a mandy divergence.
+
+The decisive observation is that **ACTIVATE stops too**, and ACTIVATE does not
+depend on results. So the title's audio thread is not waiting on the APU -- it is
+not running its audio logic at all, while the render loop runs on untouched.
+That thread is either
+
+- **blocked somewhere outside the APU** -- Wine's WASAPI (`mmdevapi` ->
+  `winepulse` -> PipeWire), or the audio streaming path; or
+- **alive and deliberately idle**, in which case the stall is in the title's
+  own logic and mandy can only observe it.
+
+A poll counter on `XApuGetResultCount` discriminates these with one run: a count
+that keeps rising through a silent window means the thread lives; a count that
+**freezes** means it is blocked outside the APU. Added as
+`"audio decoder: the title is still polling"`, with backlog depth, dequeues and
+empty dequeues alongside.
+
+Also worth recording: mandy's own `docs/runtime_imports.md:250-254` documents
+that this title's audio code has a lock-holding failure path (measured there for
+a missing endpoint: "the audio engine never mixes, a main-thread command buffer
+fills up"). A WASAPI call that blocks mid-session would stall the same mixer.

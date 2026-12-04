@@ -1,5 +1,5 @@
 --- /tmp/claude-1000/-home-cj-Documents-gta6-scarlett-research/06c1285d-3d69-4259-8087-5f66f74ee562/scratchpad/apu.rs.orig	2026-12-04 15:43:42.825607889 -0800
-+++ d3d12/crates/leonida-hle/src/modules/apu.rs	2026-12-04 15:50:19.480366622 -0800
++++ d3d12/crates/leonida-hle/src/modules/apu.rs	2026-12-04 15:55:41.087247358 -0800
 @@ -268,6 +268,7 @@
          streams,
          memory = input.memory,
@@ -8,7 +8,7 @@
          "audio decoder connected"
      );
      let connection = Arc::new(Connection {
-@@ -304,6 +305,22 @@
+@@ -304,6 +305,32 @@
      }
  }
  
@@ -22,6 +22,16 @@
 +static APU_QUEUE_FULL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 +static APU_NO_DECODER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 +static APU_DECODED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++/// Does the title's audio thread still call us at all during a stall?
++/// ACTIVATE stops too, and ACTIVATE does not depend on results, so the thread
++/// is either blocked somewhere outside the APU (WASAPI/Wine, streaming) or
++/// alive and deliberately idle. `XApuGetResultCount` is the title's poll, so
++/// a poll count that keeps rising through a silent window means the thread
++/// lives and the stall is in its own logic; a poll count that FREEZES means
++/// the thread is blocked outside the APU entirely.
++static APU_POLLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++static APU_DEQUEUED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++static APU_EMPTY_DEQUEUE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 +
 +/// Whether this hit should be logged: every power of two, then every 1000th.
 +fn apu_notable(n: u64) -> bool {
@@ -31,7 +41,7 @@
  pub extern "system" fn XApuEnqueueCommand(
      handle: *mut Connection,
      command: *const CommandId,
-@@ -323,6 +340,16 @@
+@@ -323,6 +350,16 @@
          return INVALID_STREAM;
      }
      if state.queued[stream] >= connection.per_stream {
@@ -48,7 +58,7 @@
          return QUEUE_FULL;
      }
      let mut result = ApuResult {
-@@ -369,8 +396,32 @@
+@@ -369,8 +406,32 @@
              // SAFETY: a process command is this struct.
              let command = unsafe { command.cast::<Process>().read_unaligned() };
              match decoder {
@@ -83,7 +93,14 @@
              }
          }
          _ => return INVALID_COMMAND,
-@@ -454,6 +505,27 @@
+@@ -449,11 +510,34 @@
+     };
+     let mut state = lock(&connection);
+     let Some(result) = state.results.pop_front() else {
++        APU_EMPTY_DEQUEUE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+         return PENDING_RESULTS;
+     };
++    APU_DEQUEUED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
      let stream = result.id.stream as usize;
      state.queued[stream] -= 1;
      state.dequeued = state.dequeued.wrapping_add(1);
@@ -111,3 +128,21 @@
      // SAFETY: the title passes room for one result.
      unsafe { out.write_unaligned(result) };
      S_OK
+@@ -464,6 +548,17 @@
+         return 0;
+     };
+     let state = lock(&connection);
++    let polls = APU_POLLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
++    if polls % 2000 == 0 {
++        tracing::info!(
++            polls,
++            backlog = state.results.len(),
++            dequeued = APU_DEQUEUED.load(std::sync::atomic::Ordering::Relaxed),
++            empty_dequeues = APU_EMPTY_DEQUEUE.load(std::sync::atomic::Ordering::Relaxed),
++            decoded = APU_DECODED.load(std::sync::atomic::Ordering::Relaxed),
++            "audio decoder: the title is still polling"
++        );
++    }
+     if !total.is_null() {
+         // SAFETY: optional out parameter; title pointers need not be aligned.
+         unsafe { total.write_unaligned(state.dequeued) };
