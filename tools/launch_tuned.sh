@@ -34,9 +34,15 @@ fi
 export VKD3D_CONFIG=ignore_shared_fence  # NVIDIA world-load workaround (xcl-dev/xcl#916, #2140)
 
 # === Display + Input (critical for NVIDIA) ===
-export LEONIDA_D3D12=vulkan              # Explicit Vulkan backend
-export LEONIDA_KEYBOARD_PAD=always       # Keyboard acts as Xbox controller (player 1)
-export LEONIDA_RUMBLE=0                  # No rumble overhead
+# INERT (verified 2026-12-04): read only by mandy's separate C++ runtime/ tree,
+# not by the Rust d3d12/ crates that scripts/leonida.exe is built from. No effect.
+#export LEONIDA_D3D12=vulkan              # Explicit Vulkan backend
+# INERT (verified 2026-12-04): read only by mandy's separate C++ runtime/ tree,
+# not by the Rust d3d12/ crates that scripts/leonida.exe is built from. No effect.
+#export LEONIDA_KEYBOARD_PAD=always       # Keyboard acts as Xbox controller (player 1)
+# INERT (verified 2026-12-04): read only by mandy's separate C++ runtime/ tree,
+# not by the Rust d3d12/ crates that scripts/leonida.exe is built from. No effect.
+#export LEONIDA_RUMBLE=0                  # No rumble overhead
 
 # === VRAM Budget Tuning (Wine reports ~1.6 GB budget; GPU has 16 GB) ===
 export LEONIDA_TEXTURE_BUDGET_MB=10000   # Allow up to 10 GB of textures in VRAM
@@ -70,11 +76,21 @@ export LEONIDA_WINDOWS_BAR_MB=4096
 # === NVIDIA device profile (from mandy docs: Linux/Wine/NVIDIA + Proton/NVIDIA reports) ===
 # DEVICE_TYPE=6 = Series S: game renders at lower internal resolution than Series X default (7).
 # Independent of --series-x presentation mode (that one fixes the two-plane YUV black screen).
-export LEONIDA_DEVICE_TYPE=6
-export LEONIDA_MAP_READBACK=1        # CPU reads of GPU targets see rendered texels (exposure stats)
-export LEONIDA_FRAME_PACING=1        # device-owned frame interval slots 78-81 after first PresentX
-export LEONIDA_PRESENT_NO_TEAR=1     # no-tear present path
-export LEONIDA_SERIAL_BIG_COMPILES=0 # big pipelines compile side by side within budget, not serialized
+# INERT (verified 2026-12-04): read only by mandy's separate C++ runtime/ tree,
+# not by the Rust d3d12/ crates that scripts/leonida.exe is built from. No effect.
+#export LEONIDA_DEVICE_TYPE=6
+# INERT (verified 2026-12-04): read only by mandy's separate C++ runtime/ tree,
+# not by the Rust d3d12/ crates that scripts/leonida.exe is built from. No effect.
+#export LEONIDA_MAP_READBACK=1        # CPU reads of GPU targets see rendered texels (exposure stats)
+# INERT (verified 2026-12-04): read only by mandy's separate C++ runtime/ tree,
+# not by the Rust d3d12/ crates that scripts/leonida.exe is built from. No effect.
+#export LEONIDA_FRAME_PACING=1        # device-owned frame interval slots 78-81 after first PresentX
+# INERT (verified 2026-12-04): read only by mandy's separate C++ runtime/ tree,
+# not by the Rust d3d12/ crates that scripts/leonida.exe is built from. No effect.
+#export LEONIDA_PRESENT_NO_TEAR=1     # no-tear present path
+# INERT (verified 2026-12-04): read only by mandy's separate C++ runtime/ tree,
+# not by the Rust d3d12/ crates that scripts/leonida.exe is built from. No effect.
+#export LEONIDA_SERIAL_BIG_COMPILES=0 # big pipelines compile side by side within budget, not serialized
 
 # === Host-pipeline compilation (v9: REAL switches; the old COMPILE_THREADS/COMPILE_HEAVY_MAX were no-ops) ===
 # PIPELINE_WORKERS = how many workers make pipelines. Default is already all logical cores
@@ -89,16 +105,24 @@ export LEONIDA_PIPELINE_BOOK=1
 # export LEONIDA_WARM_LIBRARY=1
 
 # === Stability: heal stray read-only title pages instead of crashing after 32 hits ===
-export LEONIDA_STRAY_RO_HEAL=1
+# INERT (verified 2026-12-04): read only by mandy's separate C++ runtime/ tree,
+# not by the Rust d3d12/ crates that scripts/leonida.exe is built from. No effect.
+#export LEONIDA_STRAY_RO_HEAL=1
 
 # === Shadow copy offload: CPU spends ~2 GB/frame comparing buffer writes; move to GPU ===
 # SHADOW_GPU: aliased slot-133 shadow pages copied on GPU via VK_EXT_external_memory_host
 #   (NVIDIA supports it; unimportable pages fall back to CPU automatically)
 # SHADOW_JOIN: contiguous copy pieces merge into one GPU region
 # SHADOW_ALIAS_MS=5000: from the AMD profile in mandy docs — bounds alias re-copy frequency
-export LEONIDA_SHADOW_GPU=1
-export LEONIDA_SHADOW_JOIN=1
-export LEONIDA_SHADOW_ALIAS_MS=5000
+# INERT (verified 2026-12-04): read only by mandy's separate C++ runtime/ tree,
+# not by the Rust d3d12/ crates that scripts/leonida.exe is built from. No effect.
+#export LEONIDA_SHADOW_GPU=1
+# INERT (verified 2026-12-04): read only by mandy's separate C++ runtime/ tree,
+# not by the Rust d3d12/ crates that scripts/leonida.exe is built from. No effect.
+#export LEONIDA_SHADOW_JOIN=1
+# INERT (verified 2026-12-04): read only by mandy's separate C++ runtime/ tree,
+# not by the Rust d3d12/ crates that scripts/leonida.exe is built from. No effect.
+#export LEONIDA_SHADOW_ALIAS_MS=5000
 
 # === Pipeline persistence (v9 CORRECTION) ===
 # v5-v8 set LEONIDA_STARTUP_CACHE_CHECKPOINTS=1 — that switch DOES NOT EXIST in leonida
@@ -242,10 +266,20 @@ export LEONIDA_D3D12_DRED=faults
 # ~24 submissions per frame. =1 brings slot-133 shadows, title windows and geometry copies up to
 # date only on the first submission after each present. Tradeoff (per source comment): GPU reads
 # of those regions are up to a frame behind — "wrong pixels, nothing the title waits for".
-export LEONIDA_REFRESH_PER_FRAME=1
+# INERT (verified 2026-12-04): read only by mandy's separate C++ runtime/ tree,
+# not by the Rust d3d12/ crates that scripts/leonida.exe is built from. No effect.
+#export LEONIDA_REFRESH_PER_FRAME=1
 # Second-round options if FPS is still low (stale-data tradeoffs, test one at a time):
 # export LEONIDA_REFRESH_MAPPED_TEXTURES=0   # skip mapped-texture page refresh on read
 # export LEONIDA_TEXTURE_PAGE_CHECK=0        # skip page-validity check before texture reads
+
+# === Wine page-probe off (verified on this machine, 2026-12-04) ===
+# watch.rs asks Windows about a single page before the region around it. On Wine
+# that question is almost never answerable: our own run logged 25 answered against
+# 4,027 unanswered (0.6%) in one interval, and the region query it exists to avoid
+# runs anyway -- so it is pure loss. Upstream defaults it ON because on real
+# Windows it pays for itself.
+export LEONIDA_PAGE_ASK=0
 
 # === Ray tracing off (saves 60-91 ms/frame per mandy measurements) ===
 RT_HASHES_FILE="$HOME/tools/mandy/d3d12/scripts/rt_off_hashes.txt"
