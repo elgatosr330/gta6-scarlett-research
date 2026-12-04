@@ -554,6 +554,46 @@ exactly one switch, own log via `LEONIDA_LOG`; repo copies in `tools/`). Windows
 `launch_tuned.ps1 -Variant v11a|v11b|v11c|v12a`. Then: rebase onto upstream main +
 re-apply Port #8 (low risk per item 6), rebuild, re-validate.
 
+### Layer 4e — Darner cross-check: two new candidates from the leading port (2026-12-03)
+
+Research into **Darner** (the most advanced public port; VIctory-family, GPL-3.0,
+`codefloe.com/TrustNo1/Darner`, 714-star mirror) — full write-up in
+[darner-port-analysis.md](darner-port-analysis.md). Their maintainers built and measured
+**Leonida on the same PC** before choosing their base (foxhound, ~2x faster than what they had).
+Two of their biggest *measured* optimizations are direct analogues of leonida code paths:
+
+1. **`GPU_RO_SKIP` analogue — NEW TOP CANDIDATE.** Darner found `XMemVirtualAlloc` returning early
+   on `MEM_REPLACE_PLACEHOLDER` without recording GPU protection bits, so a raw UAV over a 174 MiB
+   heap declared its 27 MiB `PAGE_GRAPHICS_EXECUTE_READ` prefix shader-writable; every CPU upload fill
+   reading it stalled or was diverted to card_steps (~4,000–7,500 fills/frame). Fix: track RO/EXECUTE
+   protections per range and subtract those intervals from the shader-write set. Measured A/B (RTX 3080,
+   CPU-bound): **+16.1 % fps**, card_steps fills −74 %, flight-waits −69–94 %, 206 MB/frame of RO UAV
+   bytes clipped; with a `*_CHECK=1` diagnostics mode that flags any GPU write landing in an RO range
+   (0 warnings across boot/menu/cutscene/gameplay). **Port to leonida:** record XMem protection per
+   range in the xmem layer, subtract from `Shadow::shader_writes`, add the check-mode. Bounded change,
+   verifiable, largest measured win in their stack. First step: confirm our logs show the same shape
+   (upload fills / flight-wait lines) before implementing.
+2. **Memory-class copy-back — candidate after instrumentation.** Darner classifies XMem ranges by
+   protection (`gpu-ro`/`wc` ~3 GB/`coherent` ~1.3 GB/`noncoherent` ~4 GB/`cpu-only` 16 GB pool) and
+   skips shader-write copy-back for classes the title never reads back, plus a byte floor that leaves
+   small wc copies on the card ("the time is in passes, not bytes": ~650 small compare passes/frame ×
+   ~15 µs ≈ 10 ms). Measured: ~8 % early / ~5 % late. **Correctness trap they hit:** a piece must still
+   be copied back when *another host copy* holds any of it (their floor alone stale-skinned faces —
+   "vertices pulled to one point beside the head"). Port = class table + `UNIFIED_BACK`-style switch +
+   shared-range rule; A/B validation must check faces/skinning specifically. This is our watch/compare
+   layer (our logs: 5,699 refreshes / 4,485 MB checked per frame).
+3. **v13a interpretation update:** Darner's BVH-builder A/B shows the title's RT costs ~30 % fps with a
+   broken picture on current hardware (their default-off stance), and — matching our v13a observations —
+   the first minutes at 1–4 fps are **static-structure unpacking** (700–1,040 builder dispatches/frame,
+   500–1,050 pages/frame with no copy yet; settles after ~2 min), *not* missing pipeline cache. RT stays
+   parked as an experiment track.
+4. **Wine/vkd3d note:** their Linux runs work under Proton Experimental / vkd3d-proton 3.2.0 (older
+   3.1.0 crashed in NVIDIA's shader compiler on two named compute shaders); DLSS SR works under Proton
+   via NVAPI. Check our vkd3d-proton version against that floor.
+
+**Not copied:** their native-Windows D3D12 layer wholesale (GPL-3.0 + abandons our Linux/Wine position);
+RT by default; frame generation as a perf fix. We take findings, not codebases.
+
 ### Game-side binary patches (live set, reference)
 - **Live set = known-good 6** (`patches/all-combined.json`): 5× arena GPU-reachable flag drops + XMemTransferMemory NOP. The 17 PAGES_2M drops (batch 2) were removed after the full 23-patch exe crashed instantly at boot — `PAGES_2M` selects 64 KiB AWE page granularity in leonida's xmem emulation, so dropping it breaks the ~6 GB arena mapping (`0x1100200000`) → exception 0x80000003. See `patches/004-drop-pages-2m-batch2.json` (marked DO NOT USE) and `docs/decompilation/uma-memory-manager.md`. Live exe: `game_scarlett_patched.exe` (= known-good 6p, sha256 `5676a82899ee1a5e...`; backup `game_scarlett_patched_6p_knowngood.exe`). Boot-verified in prior sessions (reaches world load).
 - Candidates once stable: resolution/render-scale forcing if DEVICE_TYPE=6 is insufficient; P2/P3 from UMA decomp (`FUN_14004c030` page-alloc batching, dual-heap pool shrink) — lower priority per Layer 4 verdict.
