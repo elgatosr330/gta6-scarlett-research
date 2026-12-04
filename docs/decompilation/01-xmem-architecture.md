@@ -131,47 +131,55 @@ VRAM once, or track as shared — instead of shadow-comparing every byte of ever
 change keyed on data the game already writes, not a re-architecture, and it composes with the existing VRAM
 budgeting rather than replacing it.
 
-**Subtags are semantic category codes, not unique region IDs `[obs]`.** Across the decompiled allocators the same
-subtag recurs in independent functions — `0x2004` appears in both the arena builder (`FUN_141e86440`) and the
-per-resource commit (`FUN_14193de10`); `0x2404` appears in both the arena builder and the root VM init
-(`FUN_141e1cf60`). Observed subtags: `0x4, 0x801, 0x1004, 0x1404, 0x2004, 0x2404, 0x8404, 0x22004,
-0x42404` — most share a `…04` low byte with the high nibble varying, i.e. a hierarchical category/sub-type
-encoding. **Consequence:** leonida can key its RAM-vs-VRAM policy on the *(subtag, flags)* pair at allocation time
-instead of tracking per-region identity — cheaper than the current track-everything approach, and it needs no new
-game-side patching.
+**The `protect` parameter is a structured access-control value, not an arbitrary ID `[obs]`.** Reading leonida's own
+source (`xmem.rs`), the fifth `XMemVirtualAlloc` argument (which Ghidra shows as the stack-passed subtag) is leonida's
+`protect` parameter. Its bit layout is:
 
-#### Subtag → Role decode (draft policy table) `[obs]` mapping / `[inf]` role
+```
+Bits [8:0]   Host page protection  (PAGE_READWRITE=0x4, PAGE_NOACCESS=0x1, …)
+Bit  10      Write-combined        (0x400 — CPU fires-and-forgets writes)
+Bits [15:11] GPU access class:
+             0x800    GRAPHICS_NOACCESS
+             0x1000   GRAPHICS_READONLY     (GPU reads, does not write)
+             0x2000   GRAPHICS_READWRITE    (GPU reads AND writes — genuinely shared)
+             0x4000   GRAPHICS_EXECUTE
+             0x8000   GRAPHICS_EXECUTE_READ
+             0x10000  GRAPHICS_EXECUTE_READWRITE
+```
 
-All nine observed subtags, their allocation context, and a suggested discrete-memory policy. The **flags** column is
-load-bearing: the GPU-coherent bit (`0x400000`) distinguishes genuinely shared regions from CPU-primary ones.
+This means each "subtag" directly encodes the **CPU/GPU access contract** for that region. The same value recurs in
+multiple functions because it is a *protection class*, not a region identifier — `0x2004` (CPU RW + GPU RW) appears
+wherever a genuinely shared pool is needed, regardless of which subsystem creates it.
 
-| Subtag | Flags | Tag | Caller(s) | Inferred role `[inf]` | Suggested policy |
-|--------|-------|-----|-----------|----------------------|-----------------|
-| `0x4` | `0x20402000` (coherent+2M) | `0x21` | vmemcfg, FUN_141e6c110 | **Primary master pool** (8 GB class) — the live unified-memory arena both CPU and GPU address | `shared` (track) |
-| `0x801` | `0x20402000` (coherent+2M) | `3` | vmemcfg, FUN_141e6c110 | **Secondary/mirror master pool** — allocated as a pair with `0x4`, same size; likely the CPU-view or staging mirror of the primary | `shared` (track); *candidate for `ram-only` if confirmed to be a CPU-side copy* |
-| `0x1004` | `0x20406000` (EXT+coherent+2M) | `0x27` | arena builder, region 1/5 | **Primary GPU resource pool** — largest arena sub-region; textures, meshes, large buffers | `vram-once` (upload at init, sparse change tracking) |
-| `0x1404` | `0x20406000` (EXT+coherent+2M) | `0x27` | arena builder, region 2/5 | **Secondary GPU resources** — shaders, constant buffers, smaller per-frame data | `vram-once` |
-| `0x8404` | `0x20406000` (EXT+coherent+2M) | `0x27` | arena builder, region 3/5 | **Special/system arena region** — high bit (`0x8000`) distinguishes it; possibly RT/BVH or driver-managed data | `shared` (conservative; investigate before relaxing) |
-| `0x2404` | `0x20406000` / `0x20003000` | `0x27` / `0x283` | arena builder region 4/5; vmemcfg per-subsystem | **General subsystem working set** — dual appearance means the same category is instantiated with different memory characteristics in different contexts | `shared` |
-| `0x2004` | `0x20406000` / `0x20003000` | `0x27` / `0x283` | arena builder region 5/5; arena_a FUN_14193de10 (per-resource commit) | **Resource staging/commit pool** — where individual GPU resources are staged before the `+0x428` vtable commit; VA-translation logic lives here | `vram-once` (staging → upload → done) |
-| `0x22004` | `0x20003000` (no coherent bit) | `0x183` | vmemcfg ×3 | **CPU-primary subsystem pools** (×3) — lack the GPU-coherent flag; likely audio, physics, AI, or other CPU work queues | **`ram-only`** (no GPU tracking needed) ← *biggest potential win* |
-| `0x42404` | `0x20401000` (coherent, no 2M) | `0x283` | devinit FUN_142478440 | **Device-init scratch** — 64 KB, one-time, at device creation; gone after init | `ram-only` (tiny, transient) |
+#### Protect → Access-class → Policy table `[obs]` decode / `[inf]` policy
 
-**Reading the table for a leonida policy:**
+| Protect | CPU access | GPU access | WC | Caller(s) | Access class | Suggested leonida policy |
+|---------|-----------|-----------|----|-----------|-------------|--------------------------|
+| `0x4` | READWRITE | **none** | no | vmemcfg, FUN_141e6c110 (master #1) | **CPU-only pool** | `ram-only` — skip all GPU tracking ← *biggest win* |
+| `0x801` | NOACCESS | NOACCESS | no | vmemcfg, FUN_141e6c110 (master #2) | **Reserved placeholder** | `ram-only` — no access by either processor |
+| `0x1004` | READWRITE | READONLY | no | arena builder region 1/5 | **CPU→GPU upload path** | `vram-once` — CPU writes, GPU reads; upload then track sparsely |
+| `0x1404` | READWRITE | READONLY | **yes** | arena builder region 2/5 | **CPU WC→GPU upload** | `vram-once` — same as above with WC hint |
+| `0x8404` | READWRITE | EXECUTE_READ | **yes** | arena builder region 3/5 | **GPU executable + read** (shaders/BVH?) | `vram-once` — upload once; GPU executes from VRAM |
+| `0x2404` | READWRITE | READWRITE | **yes** | arena builder region 4/5; vmemcfg per-subsystem | **Genuinely shared** (both write) | `shared` — full tracking required |
+| `0x2004` | READWRITE | READWRITE | no | arena builder region 5/5; arena_a per-resource commit | **Genuinely shared** (both write) | `shared` — full tracking required |
+| `0x22004` | READWRITE | READWRITE + bit17 | no | vmemcfg ×3 (per-subsystem) | **Shared + extended flag** | `shared` — track; investigate bit 17 (`0x20000`) |
+| `0x42404` | READWRITE | READWRITE + bit18 | **yes** | devinit (64 KB one-time) | **Shared + WC + extended** | `shared` (tiny, transient; low priority) |
 
-1. **Immediate win (no risk):** `0x22004` ×3 + `0x42404` lack the GPU-coherent flag. If leonida skips write-tracking
-   for regions allocated without bit `0x400000`, that eliminates four allocation sites (three subsystem pools + one
-   scratch) from the shadow-compare path with zero risk of breaking GPU visibility — the game itself does not mark
-   them as GPU-coherent.
-2. **Medium win (needs validation):** Arena regions 1–2 (`0x1004`, `0x1404`) are the largest sub-regions and are
-   uploaded once at init then read by the GPU. If leonida can classify them as "upload-once, track-sparse" rather than
-   "shadow-compare every frame," that removes the bulk of the ~2 GB/frame compare cost.
-3. **Conservative:** The two masters (`0x4`, `0x801`) and region 3 (`0x8404`) stay fully tracked until their access
-   patterns are profiled in a visible-world run (post d3dcompiler fix).
+**Policy summary for leonida implementation:**
 
-> **Caveat:** the role column is inferred from (flags, tag, caller context). The *mapping* (which subtag appears at
-> which call site with which flags) is `[obs]`. Before implementing the policy in leonida, a runtime trace of actual
-> CPU-write vs GPU-read patterns per region (post black-screen fix) would confirm or refine rows 2–3.
+| Policy class | Protect values | Rationale | Expected impact |
+|-------------|---------------|-----------|----------------|
+| `ram-only` (no GPU tracking) | `0x4`, `0x801` | Game declares **no GPU access** — the primary 8 GB master pool and its reserved pair are CPU-side only. Leonida currently tracks them unnecessarily. | **Largest win**: eliminates tracking of the two biggest allocations (8 GB class ×2) |
+| `vram-once` (upload, sparse track) | `0x1004`, `0x1404`, `0x8404` | GPU is **read-only** — CPU writes during init/streaming, GPU only reads. After initial upload, only changed pages need re-copy (not full shadow-compare). | **Medium win**: converts per-frame full compare to sparse dirty-page tracking for the largest arena regions |
+| `shared` (full tracking) | `0x2404`, `0x2004`, `0x22004`, `0x42404` | GPU **reads and writes** — genuinely coherent shared memory. Must track to keep VRAM copy current. | No change (current behavior is correct here) |
+
+> **Implementation note:** leonida's `XMemVirtualAlloc` handler (`xmem.rs`) already inspects `protect` bits to set
+> write-combined (`0x400`) and GPU-read-only regions. The policy above adds a third branch: if `protect & 0x7800 == 0`
+> (no GPU access bits), skip `title_memory_allocated` entirely. This is a ~5-line change in one function.
+>
+> **Caveat:** the access-class decode is `[obs]` (directly from leonida's source constants + Ghidra call-site values).
+The *policy* assignments are `[inf]` — specifically, whether `vram-once` regions are actually written only during init
+> vs. also per-frame (streaming). A runtime write-pattern trace would confirm.
 
 | Lever | Mechanism | Status |
 |-------|-----------|--------|
