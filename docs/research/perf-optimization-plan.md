@@ -351,6 +351,14 @@ attempt died at startup with ENOSPC on `/run/user/1000` (tmpfs) — transient, r
 after); the first run was still alive when v13a launched; **kill the old run before launching a new
 one** and check `df -h /run/user/1000`.
 
+**Recurrence confirmed after the d3dcompiler fix (2026-12-04, [obs]).** The silent freeze is
+**independent of the shader-compile bug**: a session launched with Microsoft's d3dcompiler, which
+reached the world and rendered it correctly (3,369 draws/frame, owner-confirmed visible), later
+stopped writing to its log entirely — process still alive, last log line 10:13:20Z, still alive and
+silent 8 hours later. Same signature as before: no error at the transition, logging simply ceases.
+So this failure mode is a separate defect and remains open; it is the main obstacle to any long
+measurement run. See the Proton/DX12 deadlock pattern match below.
+
 **External research on the new failure mode (2026-12-04, [inferred] — pattern match, not proven
 identical):** the symptom set — world rendering freezes completely with zero leonida errors, GPU
 utilization collapses, all game threads go idle, and the process only dies much later on an
