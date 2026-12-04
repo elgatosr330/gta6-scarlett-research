@@ -109,6 +109,15 @@ VRAM once, or track as shared — instead of shadow-comparing every byte of ever
 change keyed on data the game already writes, not a re-architecture, and it composes with the existing VRAM
 budgeting rather than replacing it.
 
+**Subtags are semantic category codes, not unique region IDs `[obs]`.** Across the decompiled allocators the same
+subtag recurs in independent functions — `0x2004` appears in both the arena builder (`FUN_141e86440`) and the
+per-resource commit (`FUN_14193de10`); `0x2404` appears in both the arena builder and the root VM init
+(`FUN_141e1cf60`). Observed subtags so far: `0x4, 0x801, 0x1004, 0x1404, 0x2004, 0x2404, 0x8404, 0x22004,
+0x42404` — most share a `…04` low byte with the high nibble varying, i.e. a hierarchical category/sub-type
+encoding. **Consequence:** leonida can key its RAM-vs-VRAM policy on the *subtag value* at allocation time (a small
+`subtag → {ram-only | vram-once | shared}` table) instead of tracking per-region identity — cheaper than the current
+track-everything approach, and it needs no new game-side patching.
+
 | Lever | Mechanism | Status |
 |-------|-----------|--------|
 | VRAM budgeting (`LEONIDA_TEXTURE_BUDGET_MB`, `SPARE_CARD_MB`, `UPLOAD_AHEAD`, …) | Keep more in VRAM, pre-upload | ✅ Active (see xmem-flag-analysis.md) |
@@ -123,8 +132,9 @@ budgeting rather than replacing it.
 1. **Full decompilation of the five UMA targets** — *done* (Ghidra batch landed 2026-12-04):
    `devinit FUN_142478440`, `vmemcfg FUN_141e1cf60`, `arena_a FUN_14193de10`, and APU callers
    `FUN_140048390` / `FUN_144f20900`. Findings in the [§8 addendum](#8-addendum--full-function-decompilation-ghidra-batch-2026-12-04-obs).
-2. **Map the per-region subtags** (`0x1004/0x1404/0x8404/0x2404/0x2004`) to semantic roles — this is what
-   unlocks the §5 classification lever.
+2. **Map the subtags** to semantic roles — *partially done*: cross-function reuse confirms they are category codes,
+   not region IDs (see §5); a full `subtag → role` decode of each observed code is still open and is what turns the
+   §5 lever into a concrete policy table.
 3. **Finish decoding** the remaining `XMemVirtualAlloc` flag bits and the two
    `XMemAllocatePhysicalPages` flags (`0x180` vs `0x280`).
 
