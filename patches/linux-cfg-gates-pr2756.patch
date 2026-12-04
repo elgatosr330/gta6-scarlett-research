@@ -1,0 +1,101 @@
+diff --git a/d3d12/crates/leonida-gpu/src/list.rs b/d3d12/crates/leonida-gpu/src/list.rs
+index aa6582fe7..4740a3c61 100644
+--- a/d3d12/crates/leonida-gpu/src/list.rs
++++ b/d3d12/crates/leonida-gpu/src/list.rs
+@@ -2612,22 +2612,29 @@ impl ValueWait {
+     }
+ 
+     fn holds(&self) -> bool {
+-        let bytes = if self.wide { 8 } else { 4 };
+         if self.address == 0 {
+             return true;
+         }
+-        static ASK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+-        if *ASK.get_or_init(|| std::env::var_os("LEONIDA_WAIT_ASK").is_some_and(|v| v == "1"))
+-            && !crate::texture::committed(self.address as *const u8, bytes)
++        #[cfg(windows)]
+         {
+-            return true;
+-        }
+-        // The low `bytes` bytes; the rest stays zero.
+-        let mut raw = [0u8; 8];
+-        if !crate::host::read_into(self.address as *const u8, &mut raw[..bytes]) {
+-            return true;
++            let bytes = if self.wide { 8 } else { 4 };
++            static ASK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++            if *ASK.get_or_init(|| std::env::var_os("LEONIDA_WAIT_ASK").is_some_and(|v| v == "1"))
++                && !crate::texture::committed(self.address as *const u8, bytes)
++            {
++                return true;
++            }
++            // The low `bytes` bytes; the rest stays zero.
++            let mut raw = [0u8; 8];
++            if !crate::host::read_into(self.address as *const u8, &mut raw[..bytes]) {
++                return true;
++            }
++            self.holds_for(u64::from_le_bytes(raw))
+         }
+-        self.holds_for(u64::from_le_bytes(raw))
++        // Off-Windows the host/texture modules do not exist: the value cannot be read,
++        // so the wait is met, as on every failed read above.
++        #[cfg(not(windows))]
++        true
+     }
+ 
+     /// Where the value waited for is: address and bytes.
+diff --git a/d3d12/crates/leonida-gpu/src/queue.rs b/d3d12/crates/leonida-gpu/src/queue.rs
+index b6d71f94a..1acd9da8b 100644
+--- a/d3d12/crates/leonida-gpu/src/queue.rs
++++ b/d3d12/crates/leonida-gpu/src/queue.rs
+@@ -1573,6 +1573,7 @@ extern "system" fn copy_page_mappings(
+     if let Some(later) = later {
+         // What the ranges are to show is looked up here, in the title's call (it maps other
+         // pages into the pool next); the mapping itself is another thread's.
++        #[cfg(windows)]
+         if ok && !gathered.is_empty() {
+             behind::alias_later(this, later(&gathered));
+         }
+@@ -1602,10 +1603,17 @@ extern "system" fn copy_page_mappings(
+ /// Submissions already in the line run before it, as on the console's queue. Whoever reads
+ /// title memory outside that order (the passes ahead of a frame) may see a page as it was for a
+ /// moment longer; the mapping tells the GPU side when it is there, as every mapping does.
++#[cfg(windows)]
+ pub(crate) fn alias_behind() -> bool {
+     line_on() && crate::toggled!("LEONIDA_ALIAS_LATER")
+ }
+ 
++/// Off-Windows the behind-line machinery does not exist, so it is never on.
++#[cfg(not(windows))]
++pub(crate) fn alias_behind() -> bool {
++    false
++}
++
+ extern "system" fn desc(this: This, out: *mut QueueDesc) {
+     if !out.is_null() {
+         // SAFETY: checked non-null; the title passes room for a description.
+diff --git a/d3d12/crates/leonida-gpu/src/resource.rs b/d3d12/crates/leonida-gpu/src/resource.rs
+index 2a781c09e..b628c3a44 100644
+--- a/d3d12/crates/leonida-gpu/src/resource.rs
++++ b/d3d12/crates/leonida-gpu/src/resource.rs
+@@ -707,6 +707,7 @@ pub(crate) const SRGB: [(u32, u32); 3] = [(29, 28), (91, 87), (93, 88)];
+ /// The format a view of a title texture must name when its host copy is
+ /// typeless (see [`DEPTH_FORMATS`], [`SRGB`]): the title's own; `None` if
+ /// the host copy is typed.
++#[cfg(windows)]
+ pub(crate) fn view_format(this: This) -> Option<u32> {
+     // First: a view of no resource (a typed null view) has none.
+     let host = host_resource(this)?;
+@@ -717,6 +718,13 @@ pub(crate) fn view_format(this: This) -> Option<u32> {
+     (format != own && format != target_format(own)).then_some(own)
+ }
+ 
++/// Off-Windows there are no typeless host copies, so a view never needs a
++/// stand-in format.
++#[cfg(not(windows))]
++pub(crate) fn view_format(_this: This) -> Option<u32> {
++    None
++}
++
+ /// Depth formats with their typeless family: depth textures that shaders
+ /// read are made typeless on the host, which only allows views of
+ /// typeless depth resources.
