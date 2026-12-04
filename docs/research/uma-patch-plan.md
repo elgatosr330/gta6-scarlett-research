@@ -26,7 +26,7 @@ removing the per-frame overheads only an in-binary patch can remove.
 | Project | Approach | Proven result | Where it stops for us |
 |---|---|---|---|
 | [VIctory-xmem](https://github.com/lobomfz/VIctory-xmem) | Patched RADV maps title memory straight into the GPU (zero-copy); residency paging with 400 ms / 32 MiB passes, adaptive budgeting, VRAM-pressure texture draining; `VICTORY_CARD_PULL` CPU-reads card memory at ~100 MB/s | **~44 fps @1080p** on Ryzen 9 5950X + RX 9070 XT (Series X profile, RT off) — the best public number we have | The game binary is unmodified: every `XMemTransferMemory` / residency decision the *game* makes still executes. Paging parameters are external knobs, not per-call-site policy. |
-| [mandy](https://github.com/ProjectLeonida/mandy) ("Leonida Continued") | Full shader translation (26,503 shaders), D3D12.X→Vulkan path, runs the leaked build on Linux | Bootable game with translated shaders; wave64 cross-half ops are an approximation gap | Same shim boundary: memory behavior is emulated, not optimized per call site. |
+| [mandy](https://git.leonida.now/leonida/mandy) ("Leonida Continued"; moved from GitHub 2026-12-03, DMCA'd) | Full shader translation (26,503 shaders), D3D12.X→Vulkan path, runs the leaked build on Linux | Bootable game with translated shaders; wave64 cross-half ops are an approximation gap | Same shim boundary: memory behavior is emulated, not optimized per call site. |
 | OpenEra / victory-memory-stack / cool_fox | D3D12.X→D3D12 arena layer; on-demand mip allocation + texture-block draining for 4–8 GB cards | Makes modest cards viable | Again external to the binary. |
 
 **Our delta:** in-place patches to `game_scarlett_master.exe` that (a) remove

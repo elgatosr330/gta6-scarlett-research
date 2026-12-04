@@ -20,6 +20,7 @@ of this repository; the URLs below let anyone re-fetch them.
 | 2026-11-24 | Take-Two DMCA vs `ItsNotRexed/Leonida` — entire network of **3,007 repositories** disabled by GitHub | [verified] from the notice text (fetched copy); GitHub's processing note states the takedown was applied to "the entire network of 3,007 repositories" |
 | 2026-11-28/30 | `mandy` ("Leonida Continued") maintainer measures open-world playability: 16–18 fps (RTX 4060 Ti), 14–16 fps (RX 6800) | [verified] from mandy README, accessed 2026-12-01 — see §3.1 |
 | 2026-12-01 | Take-Two DMCA wave: the github.com/dmca December listing shows **12 Take-Two notices** that day, including against `Marvisak/VIctory` and its fork network (one fetched notice targets `TaynanGT/Vice-Tay`, a 156-repo network) | [verified] for the Vice-Tay notice text; the VIctory-specific takedown is per the github.com/dmca listing checked 2026-12-01 |
+| 2026-12-03 | **GitHub disables `github.com/ProjectLeonida/mandy` itself (HTTP 451)** — this repository's own primary upstream (see §3.1), under the same original Leonida DMCA notice (2026-11-24) despite having continued under a new name/org for over a week. Project relocates (same code/history) to a self-hosted Forgejo instance: **[git.leonida.now/leonida/mandy](https://git.leonida.now/leonida/mandy)**. | [verified]: `github.com/ProjectLeonida/mandy` returns HTTP 451 "Unavailable For Legal Reasons" as of 2026-12-04 (checked live); `git.leonida.now/leonida/mandy` confirmed live same date — same description ("A continuation of Leonida, the Xbox > PC port interface for GTA VI"), same GPLv3 license, same credits crediting "Leonida by NotRexed and contributors," 239 branches, 18,860 commits (ahead of this repo's local clone's base `f37c4a87d`, 2026-12-02). **Action needed**: this repo's local `~/tools/mandy` clone still has `origin` pointing at the dead GitHub URL — repoint before the next `git fetch`/rebase (see Layer 4d in [perf-optimization-plan.md](perf-optimization-plan.md)). |
 
 ## 2. Legal landscape (what Take-Two actually targets)
 
@@ -76,7 +77,7 @@ reaches first prison control at ~4 fps."**
 > harmful on NVIDIA (290 ms/frame) despite being free on the AMD rig it was
 > built for.
 
-### 3.1 mandy — "Leonida Continued" ([ProjectLeonida/mandy](https://github.com/ProjectLeonida/mandy), GPLv3)
+### 3.1 mandy — "Leonida Continued" ([ProjectLeonida/mandy](https://git.leonida.now/leonida/mandy) (moved from GitHub 2026-12-03, DMCA'd — see §1 timeline), GPLv3)
 
 The continuation of the DMCA'd Leonida project. Verified from its README
 (accessed 2026-12-01):
@@ -88,7 +89,9 @@ The continuation of the DMCA'd Leonida project. Verified from its README
   VIctory and its forks"; it builds itself on your machine and translates the
   game's shaders itself.
 - **Ships no game, keys, or executable** — explicit BYO-copy stance (the same
-  stance Take-Two attacked in Leonida; mandy is currently up).
+  stance Take-Two attacked in Leonida; **this did not save it from the same
+  fate** — see the 2026-12-03 takedown in §1 and the timeline row above. The
+  project is up again at `git.leonida.now`, off GitHub.).
 - **Status (maintainer-measured, 2026-11-28/30)**: open-world playable at
   **16–18 rendered fps** on RTX 4060 Ti 16 GB / Ryzen 5 7600X (Series X
   profile, ~10,500 draws/frame); **14–16 fps** walking downtown on RX 6800.
@@ -291,7 +294,7 @@ Accessed 2026-12-01 unless noted:
 2. Take-Two DMCA notice vs `TaynanGT/Vice-Tay` + fork network, 2026-12-01
    (fetched full text; 156-repo network). The github.com/dmca December listing
    shows 12 Take-Two notices that day including the VIctory network.
-3. [ProjectLeonida/mandy](https://github.com/ProjectLeonida/mandy) README —
+3. [ProjectLeonida/mandy](https://git.leonida.now/leonida/mandy) (moved from GitHub 2026-12-03, DMCA'd — see §1 timeline) README —
    fetched full text (architecture, status numbers, shader pipeline, asset
    export). GPLv3.
 4. [lobomfz/VIctory-xmem](https://github.com/lobomfz/VIctory-xmem) README —

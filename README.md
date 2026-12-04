@@ -78,7 +78,7 @@ The active PC-port ecosystem (runtimes, forks, trackers) is mapped in
 [docs/research/pc-port-landscape.md](docs/research/pc-port-landscape.md). The
 most relevant:
 
-- [ProjectLeonida/mandy](https://github.com/ProjectLeonida/mandy) — "Leonida Continued": native x86-64 execution of the Xbox build with reimplemented console system software; all 26,503 RDNA2 shaders translated. GPLv3.
+- [ProjectLeonida/mandy](https://git.leonida.now/leonida/mandy) (moved from GitHub 2026-12-03, DMCA'd) — "Leonida Continued": native x86-64 execution of the Xbox build with reimplemented console system software; all 26,503 RDNA2 shaders translated. GPLv3.
 - [lobomfz/VIctory-xmem](https://github.com/lobomfz/VIctory-xmem) — zero-copy unified-memory mapping (patched RADV) + residency paging; the key reference for discrete-GPU UMA work. GPL-3.0.
 - [PlutonusDev/OpenEra](https://github.com/PlutonusDev/OpenEra) — clean-room D3D12.X→D3D12 layer with unified memory arenas. GPL-3.0.
 - [nineforge0/forge9](https://github.com/nineforge0/forge9) (MIT), Two-Play/openRAGE, [breadbbbb/rpf9-explorer](https://github.com/breadbbbb/rpf9-explorer) — upstream RPF9 tooling this work builds on (cited, not vendored).

@@ -351,6 +351,32 @@ attempt died at startup with ENOSPC on `/run/user/1000` (tmpfs) — transient, r
 after); the first run was still alive when v13a launched; **kill the old run before launching a new
 one** and check `df -h /run/user/1000`.
 
+**External research on the new failure mode (2026-12-04, [inferred] — pattern match, not proven
+identical):** the symptom set — world rendering freezes completely with zero leonida errors, GPU
+utilization collapses, all game threads go idle, and the process only dies much later on an
+unrelated-looking timeout — matches a **currently open, unresolved class of Proton/DirectX12
+renderer deadlock** being tracked this same month on completely unrelated games, not anything
+leonida-specific: [ValveSoftware/Proton#10445](https://github.com/ValveSoftware/Proton/issues/10445)
+("HUNGER" — "the screen stays on the last presented frame, GPU drops to ~1% utilization, and all
+game threads go idle. No crash or crash dump is generated"), similarly
+[#10170](https://github.com/ValveSoftware/Proton/issues/10170) and
+[#10446](https://github.com/ValveSoftware/Proton/issues/10446), and a renderer-thread deadlock at
+`wait_for_fence`/`present_frame` reported independently on the
+[Fatshark Forums](https://forums.fatsharkgames.com/t/linux-proton-reproducible-dx12-renderer-deadlock-ri-wait-for-fence-present-frame/117965).
+Separately, the specific *Wine loader_section timeout* that ends our run 17 minutes later is a
+known, distinct Wine bug class (lock-order inversion / threads dying inside an uninterrupted
+section while holding the loader lock — see
+[wine-bugs #39779](https://list.winehq.org/pipermail/wine-bugs/2015-December/431114.html) and the
+Proton-side fix at [aurora-steam-native PR #30](https://github.com/aurora-silicon/aurora-steam-native/pull/30)
+("carry the Wine fix for threads killed inside an uninterrupted section")) — plausibly just the
+*symptom* surfacing late, if whatever froze the renderer at ~45s left a thread holding that lock
+rather than the *cause* itself. **Practical implication:** before spending more time hunting this in
+leonida's own source, it's worth checking the exact vkd3d-proton/Wine build in use
+(`~/leonida-tools/launch_tuned.sh`'s `VKD3D_CONFIG=ignore_shared_fence` comment references the
+GE-Proton 11-16 bundle) against whether a newer build already carries a fix for this deadlock
+class — this may not be a bug this project can fix at all, only work around via a Proton/Wine
+version bump.
+
 **Queue status:** v10 re-run (clean) → v11a → v11c → [v11b] → v12a. The rendering-coverage
 work below is a *separate track* — it changes what renders, not frame cost, so it must not be
 mixed into the A/B queue.
@@ -392,6 +418,16 @@ x86_64-pc-windows-msvc --locked --profile diag -p leonida --features diagnostics
 staged at `~/tools/mandy/scripts/leonida-diag-indirect.exe` (sha256 `30514f8f…`). The deployed
 `leonida.exe` is **untouched** (`7d8dc01b…`, the Port #8 binary) — the clean v10 A/B re-run stays valid.
 
+**Wider-ecosystem check (2026-12-04): no existing fix found, lead ruled out.** Searched for prior
+art on "ExecuteIndirect argument bounds/stride validation" across the VIctory/Leonida fork family.
+[ProjectLeonida/mandy PR #1937](https://git.leonida.now/leonida/mandy/pulls/1937) ("replay a compound
+signature's vertex/index buffer views and root arguments") looked promising by title but is a
+**different mechanism** — it expands compound-signature state rebinding via `expand_compound_indirect()`
+for Vulkan's lack of indirect state-rebind, not bounds/stride validation — and was **closed, branch
+deleted**, never merged. No other candidate fix was found searching the ecosystem. This appears to be
+a genuinely open problem, not something already solved elsewhere and waiting to be pulled in — the
+diagnostic-binary classification approach already staged is the right next step, not a rebase/cherry-pick.
+
 **Classification protocol (when user returns):**
 1. Clean v10 steady-world A/B re-run with the current binary (unchanged).
 2. Swap: `cd ~/tools/mandy/scripts && mv leonida.exe leonida.exe.bak-v10 && cp leonida-diag-indirect.exe leonida.exe`; launch once via `launch_tuned.sh` for a few minutes into steady world.
@@ -416,7 +452,19 @@ A visible 10 fps beats an invisible 30: once Port #8 is confirmed (or not), cove
 the primary target for "actually see the game".
 
 ### Layer 4d — Upstream delta scan: ProjectLeonida/mandy is 18,748 commits ahead (2026-12-03)
-Our base is `f37c4a8`; upstream main is `fba6f09ce`. **Do not rebase before the Port #8 A/B** —
+
+> **2026-12-03/04 update — upstream moved off GitHub, mid-session.** `github.com/ProjectLeonida/mandy`
+> now returns **HTTP 451** (DMCA, same original 2026-11-24 Leonida notice — see
+> [pc-port-landscape.md §1](pc-port-landscape.md)). Confirmed live replacement, same code/history:
+> **`https://git.leonida.now/leonida/mandy`** (Forgejo; 18,860 commits as of 2026-12-04, i.e. further
+> ahead than the 18,748 figure below). `~/tools/mandy`'s `origin` has been **repointed** to the new
+> URL (config only — no fetch run). The "`git fetch origin main done`" step below was against the
+> now-dead GitHub remote, so **re-run it** (now safe to point at the new host) before acting on item 6's
+> rebase-risk verdict; the hunk-location analysis itself should still hold (same commits, same hashes),
+> but re-verify the upstream HEAD hash once fetched since the new host has moved further ahead.
+
+Our base is `f37c4a8`; upstream main (**pre-move** hash, now re-fetch from the new host above) is
+`fba6f09ce`. **Do not rebase before the Port #8 A/B** —
 a new binary would confound it. Findings from scanning the delta:
 
 1. **Wine write-watch (no action needed).** Upstream's new `LINUX-WINE-WINE-WRITE-WATCH-CHECK`
