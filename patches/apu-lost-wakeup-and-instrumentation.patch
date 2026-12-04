@@ -1,0 +1,113 @@
+--- /tmp/claude-1000/-home-cj-Documents-gta6-scarlett-research/06c1285d-3d69-4259-8087-5f66f74ee562/scratchpad/apu.rs.orig	2026-12-04 15:43:42.825607889 -0800
++++ d3d12/crates/leonida-hle/src/modules/apu.rs	2026-12-04 15:50:19.480366622 -0800
+@@ -268,6 +268,7 @@
+         streams,
+         memory = input.memory,
+         options = input.options,
++        commands_per_stream = input.commands_per_stream,
+         "audio decoder connected"
+     );
+     let connection = Arc::new(Connection {
+@@ -304,6 +305,22 @@
+     }
+ }
+ 
++/// Instrumentation for the music-cutout investigation (2026-12-04).
++///
++/// `apu.rs` had three tracing calls in the whole file and none on a failure
++/// path, so a refused audio command was indistinguishable in the logs from the
++/// title simply not asking. These counters make the difference visible.
++/// Logged on powers of two and every thousandth hit so a hot path cannot
++/// flood the log the way `leonida_gpu::draw=debug` did (136 MB in 75 s).
++static APU_QUEUE_FULL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++static APU_NO_DECODER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++static APU_DECODED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++
++/// Whether this hit should be logged: every power of two, then every 1000th.
++fn apu_notable(n: u64) -> bool {
++    n.is_power_of_two() || n % 1000 == 0
++}
++
+ pub extern "system" fn XApuEnqueueCommand(
+     handle: *mut Connection,
+     command: *const CommandId,
+@@ -323,6 +340,16 @@
+         return INVALID_STREAM;
+     }
+     if state.queued[stream] >= connection.per_stream {
++        let hits = APU_QUEUE_FULL.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
++        if apu_notable(hits) {
++            tracing::warn!(
++                stream,
++                queued = state.queued[stream],
++                per_stream = connection.per_stream,
++                hits,
++                "audio decoder: command queue full, the title's command was REFUSED"
++            );
++        }
+         return QUEUE_FULL;
+     }
+     let mut result = ApuResult {
+@@ -369,8 +396,32 @@
+             // SAFETY: a process command is this struct.
+             let command = unsafe { command.cast::<Process>().read_unaligned() };
+             match decoder {
+-                Some(d) => process(d, connection.options, &command, &mut result),
+-                None => result.error = INVALID_STREAM,
++                Some(d) => {
++                    process(d, connection.options, &command, &mut result);
++                    let done = APU_DECODED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
++                    if done % 2000 == 0 {
++                        tracing::info!(
++                            decoded = done,
++                            refused_queue_full =
++                                APU_QUEUE_FULL.load(std::sync::atomic::Ordering::Relaxed),
++                            no_decoder =
++                                APU_NO_DECODER.load(std::sync::atomic::Ordering::Relaxed),
++                            "audio decoder: progress"
++                        );
++                    }
++                }
++                None => {
++                    let hits =
++                        APU_NO_DECODER.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
++                    if apu_notable(hits) {
++                        tracing::warn!(
++                            stream,
++                            hits,
++                            "audio decoder: PROCESS on a stream with no active decoder"
++                        );
++                    }
++                    result.error = INVALID_STREAM;
++                }
+             }
+         }
+         _ => return INVALID_COMMAND,
+@@ -454,6 +505,27 @@
+     let stream = result.id.stream as usize;
+     state.queued[stream] -= 1;
+     state.dequeued = state.dequeued.wrapping_add(1);
++    // The connection's event is AUTO-RESET (`CreateEventW(_, 0, 0, _)`), and
++    // `XApuEnqueueCommand` signals it once per command. Auto-reset events do
++    // not count: signalling one that is already signalled still releases only
++    // a single waiter, so commands enqueued back to back collapse into one
++    // wake and the rest are lost. A title that waits for one wake per result
++    // then drains a single result and blocks again, with results still queued
++    // -- until some later, unrelated command signals the event and it drains
++    // the whole backlog at once.
++    //
++    // Measured 2026-12-04: Opus work stopped dead for ~50 s (no decodes, no
++    // activations) while rendering continued at 12-18 fps, then 28,000 decodes
++    // landed in a single 10 s bucket. leonida refused nothing the whole time
++    // (`refused_queue_full=0`, `no_decoder=0`).
++    //
++    // Re-signal while work remains. This is the standard pairing for an
++    // auto-reset event with a queue, and is correct regardless of whether it
++    // proves to be the cause of that stall.
++    if !state.results.is_empty() && !connection.event.is_null() {
++        // SAFETY: our event.
++        unsafe { SetEvent(connection.event) };
++    }
+     // SAFETY: the title passes room for one result.
+     unsafe { out.write_unaligned(result) };
+     S_OK

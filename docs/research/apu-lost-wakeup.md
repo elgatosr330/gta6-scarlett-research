@@ -1,0 +1,106 @@
+# The Opus audio stall: a lost wakeup on an auto-reset event
+
+**Date:** 2026-12-04. **Status:** defect confirmed by code reading; fix built;
+**not yet verified against the symptom.**
+
+## How the symptom was narrowed down
+
+Each step eliminated a hypothesis, several of them mine:
+
+| Step | Result |
+|---|---|
+| PipeWire sink-input sampling across a live cutout | streams present, uncorked, `mute=no`, `vol=100%`, no teardown -> **output path exonerated** |
+| Clean run with the local AI unloaded | 13-15 fps, 66-76 ms/frame, 2,043-2,717 draws, GPU 70% -- inside our healthy band -- **and the audio cut anyway** -> frame rate and VRAM contention **falsified** |
+| Decode-rate vs frame-rate correlation | decode collapsed at 23:47:32 while fps was *improving* (13.4 -> 15.5 -> 18.1) -> **CPU/render pressure falsified** |
+| New `apu.rs` instrumentation | `refused_queue_full=0`, `no_decoder=0` -> **leonida refuses nothing**; the title stops sending |
+| ACTIVATE vs PROCESS counters | a ~50 s window with **zero** of either, then 28,000 decodes in one 10 s bucket -> a **stall with a backlog**, not a failure |
+
+A stall that ends in a catch-up flood, with nothing erroring, is a lost wakeup.
+
+## The defect
+
+Three facts in `d3d12/crates/leonida-hle/src/modules/apu.rs`:
+
+1. **The event is auto-reset.** `apu.rs:256`
+   ```rust
+   let event = unsafe { CreateEventW(std::ptr::null(), 0, 0, std::ptr::null()) };
+   ```
+   Second argument `0` = auto-reset, third `0` = initially non-signalled.
+
+2. **It is signalled once per command.** `apu.rs:436`
+   ```rust
+   if id.options & SIGNAL != 0 && !connection.event.is_null() {
+       unsafe { SetEvent(connection.event) };
+   }
+   ```
+
+3. **Dequeuing a result never re-signals.** `XApuDequeueResult`, `apu.rs:494`,
+   pops one result and returns `S_OK` without touching the event.
+
+**Auto-reset events do not count.** Signalling one that is already signalled
+still releases exactly one waiter; the extra signals are discarded. So commands
+enqueued back to back collapse into a single pending wake. A title that waits
+for one wake per result wakes once, drains one result, and blocks again **with
+results still queued** -- until some later, unrelated command signals the event,
+at which point it drains the entire backlog at once.
+
+That is precisely the measured shape:
+
+```
+23:47:0x - 23:47:3x   ACTIVATE 32-57    decoded +2000..+6000    normal
+23:47:4x - 23:48:3x   -- nothing, ~50 s --                      STALL
+23:48:4x - 23:48:5x   ACTIVATE 191      decoded +28000          catch-up flood
+23:49:0x              ACTIVATE 12       decoded +2000           normal
+```
+
+### Why music dies but footsteps keep playing
+
+Opus (`apu.rs`) and XMA (`audio.rs`) are **separate decoders on separate paths**.
+Music and streamed dialogue are Opus and go through this event; one-shot SFX are
+XMA voices through the SHAPE emulation and never touch it. A lost wakeup here
+silences the first and leaves the second untouched -- exactly what was reported.
+
+Continuous streams are also the most exposed: they submit the most commands back
+to back, which is what makes signals coalesce in the first place.
+
+## The fix
+
+Re-signal while work remains -- the standard pairing for an auto-reset event with
+a queue:
+
+```rust
+if !state.results.is_empty() && !connection.event.is_null() {
+    // SAFETY: our event.
+    unsafe { SetEvent(connection.event) };
+}
+```
+
+`patches/apu-lost-wakeup-and-instrumentation.patch`.
+
+**This is correct regardless of whether it proves to be the cause.** An
+auto-reset event guarding a multi-entry queue must be re-signalled while entries
+remain; not doing so is a lost-wakeup bug by construction.
+
+## Not yet verified
+
+The code defect is real. Whether it is *the* cause of the audible cutout is not
+established -- that needs a run where the stall does not recur. Two outcomes:
+
+- **stalls gone** -> cause confirmed.
+- **stalls remain** -> a real bug was still fixed, and the next suspect is the
+  audio streaming path (`dstorage`), which currently logs only at setup. It has
+  a per-submit `debug!` (`dstorage.rs:1368`) and a per-request `trace!`
+  (`:1454`) that need no rebuild, only a `RUST_LOG` change.
+
+## Instrumentation added alongside
+
+`apu.rs` previously had three `tracing::` calls in the whole file and **none on
+a failure path**, so "the title stopped asking" and "leonida refused" were
+indistinguishable. Added, all throttled (powers of two, then every 1000th) so
+they cannot flood the way `leonida_gpu::draw=debug` did at 136 MB in 75 s:
+
+- `QUEUE_FULL` -- the title's command refused
+- `PROCESS` on a stream with no active decoder (`INVALID_STREAM`)
+- a periodic decode counter carrying both refusal totals
+- `commands_per_stream` on the connect line -- **measured: 2**, the minimum of
+  the permitted 1-16, so the queue is shallow and easy to fill
