@@ -6,7 +6,29 @@
 # Based on mandy/ProjectLeonida play-nvidia.ps1 "speed set" + our Wine DXGI fixes.
 
 export PATH="$HOME/leonida-tools/binwrap:$PATH"
-export WINEDLLOVERRIDES=dxgi=n
+# d3dcompiler_47=n: use MICROSOFT's real HLSL compiler, not Wine's builtin.
+# Wine/Proton ship a vkd3d-derived d3dcompiler_47 that is INCOMPLETE. It rejects
+# constructs leonida's own runtime-compiled shaders use, and a failed compile is
+# not fatal -- it just drops work. Measured from a real run (2026-12-04):
+#   E5005: Method 'InterlockedOr' is not defined on type 'RWByteAddressBuffer'
+#     -> "no argument clamp: indirect execution dropped"  == the black world
+#   E5005: Method 'Load' is not defined on type 'RWByteAddressBuffer'
+#     -> "no batched argument clamp: records are clamped one at a time"
+#   E5005: Method 'GetDimensions' is not defined on type 'RWTexture2D<float3>'
+#     -> "no stand-in for the indirect light"
+# All three compile clean against Microsoft's d3dcompiler_47.dll (verified with
+# the unmodified shader sources). The native DLL must be present in the prefix:
+#   ~/.local/share/leonida/prefix/drive_c/windows/system32/d3dcompiler_47.dll
+# (Wine's builtin is ~217-370 KB; Microsoft's is ~4 MB. Backup of the builtin is
+# kept beside it as d3dcompiler_47.dll.wine-builtin-bak.)
+export WINEDLLOVERRIDES="dxgi=n;d3dcompiler_47=n"
+
+_d3dc="${LEONIDA_WINEPREFIX:-$HOME/.local/share/leonida/prefix}/drive_c/windows/system32/d3dcompiler_47.dll"
+if [ ! -f "$_d3dc" ] || [ "$(stat -c%s "$_d3dc" 2>/dev/null || echo 0)" -lt 1000000 ]; then
+    echo "WARNING: $_d3dc is missing or looks like Wine's incomplete builtin (<1 MB)." >&2
+    echo "         The world will render black: the indirect argument clamp will not compile." >&2
+    echo "         Install Microsoft's d3dcompiler_47.dll (~4 MB) there." >&2
+fi
 
 # === vkd3d-proton 3.2.x (from Proton 11.0 bundle; v3.1 crashed in vkCreateComputePipelines on NVIDIA at world load) ===
 export VKD3D_CONFIG=ignore_shared_fence  # NVIDIA world-load workaround (xcl-dev/xcl#916, #2140)
@@ -155,6 +177,13 @@ export LEONIDA_STORE_BESIDE=1
 #   refreshes; claim per 64 KiB block, planning runs beside it.
 #   Measured: -0.47 ± 0.18 ms median, submit thread -0.58 (RTX 4060 Ti, 147 phases).
 export LEONIDA_PORT_GUARD=1
+# PUBLISH_ASKED=1 (renderer port #8, OUR patch 2026-12-03): a successful kernel asking
+#   (GetWriteWatch) now publishes its clean blocks, so the next frame's asks of memory that
+#   nothing wrote are answered by the journal without going to the kernel again.
+#   Why: steady-world log showed 658 kernel askings/frame scanning ~4.7 GB = ~340 ms on the
+#   submit thread (99.2% of it unchanged); presents waited ~226 ms behind them → 5.4 fps cap.
+#   Baseline A/B: game_run_tuned.log (v9, switch off) = 5.4 fps / median 183 ms steady world.
+export LEONIDA_PUBLISH_ASKED=1
 # PORT_DESCRIPTORS=1 (renderer port #2): title's descriptor stores report the slots they write;
 #   no per-frame scan of ~600,000 slots. Measured: -3.4 ms median walking (RX 6800).
 #   (play-linux.sh already sets this; kept explicit.)
@@ -224,7 +253,7 @@ if [ -f "$RT_HASHES_FILE" ]; then
     export LEONIDA_SKIP_PIPELINES=$(cat "$RT_HASHES_FILE")
 fi
 
-echo "=== Tuned Launch (v9: pipeline precompile-ready — PIPELINE_BOOK on, no-op vars removed) ==="
+echo "=== Tuned Launch (v10: + port #8 PUBLISH_ASKED — kernel asks publish their clean blocks) ==="
 echo "GPU: RTX 5060 Ti (16 GB VRAM)"
 echo "Texture budget: ${LEONIDA_TEXTURE_BUDGET_MB} MB in VRAM"
 echo "Spare card: ${LEONIDA_SPARE_CARD_MB} MB"
@@ -236,7 +265,8 @@ echo "========================="
 
 cd "$HOME/tools/mandy/scripts"
 GAME="${1:-$HOME/Documents/Grand Theft Auto VI/GTA6.Xbox.v1.0.2.1-CYBERLEEK/game_scarlett_patched.exe}"
-LOG="$HOME/leonida-tools/game_run_tuned.log"
+# LOG overridable so A/B variants (v11a/b) each get their own file.
+LOG="${LEONIDA_LOG:-$HOME/leonida-tools/game_run_tuned.log}"
 
 # --series-x: Series S mode uses two-plane YUV presentation that fails on NVIDIA Vulkan.
 # Series X uses standard single-plane path that works on all GPUs.

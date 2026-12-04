@@ -383,6 +383,22 @@ mixed into the A/B queue.
 
 ### Layer 5 (candidate) — Rendering coverage: visibility before speed (found 2026-12-04)
 
+> **RESOLVED 2026-12-04 — bucket 3 was never a stride/alignment problem.** The
+> "indirect not bounded" drops were the *first* clause of that message ("no clamp"):
+> leonida compiles its argument-clamp shaders at runtime with `D3DCompile`, and
+> **Wine's bundled `d3dcompiler_47.dll` cannot compile them** (`E5005: Method
+> 'InterlockedOr' is not defined on type 'RWByteAddressBuffer'`), so no clamp
+> existed and every indirect execution was refused. Fix: Microsoft's native
+> `d3dcompiler_47.dll` in leonida's prefix + `WINEDLLOVERRIDES=d3dcompiler_47=n`.
+> No source change, no rebuild. Measured after: indirect drops 895–4,068/frame →
+> **0**, draws landing 208–321 → **3,369/frame**, world visible. Full write-up and
+> the Wine-vs-Microsoft compiler support matrix:
+> [wine-d3dcompiler-black-world.md](wine-d3dcompiler-black-world.md).
+> **Consequence for this whole plan: every A/B number above was measured while
+> most of the scene was being dropped. They do not describe a real workload and
+> must be re-baselined.** The diagnostic binary staged for bucket-3 classification
+> is no longer needed for that purpose.
+
 The v10 log analysis surfaced a bigger problem than watch overhead: **the game is mostly black in
 every run because most per-frame GPU work never lands.** ~1,100+ draw/indirect executions are
 issued per frame; 208–321 land. The rest fall into three buckets:
