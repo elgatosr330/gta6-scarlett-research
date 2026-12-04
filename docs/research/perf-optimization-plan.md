@@ -389,6 +389,37 @@ version bump.
 work below is a *separate track* — it changes what renders, not frame cost, so it must not be
 mixed into the A/B queue.
 
+#### Re-baseline prerequisite: `tools/run_summary.py` cannot see the new world [obs 2026-12-04]
+
+Before any A/B is re-run, the measurement tool needs fixing — **it reports
+`steady world: none` for a run that demonstrably rendered the world** (3,369
+draws/frame, owner-confirmed visible). Two assumptions in its phase classifier
+(`run_summary.py:110-116`) were true only in the black-world regime:
+
+1. **It walks backward from the end of the run** and stops at the first window
+   that does not look like the world. That assumed runs end in the world. This
+   one ended in a static ~54 fps screen, so the walk-back breaks immediately and
+   finds nothing — and with the silent-freeze failure mode still open, runs will
+   keep ending that way.
+2. **It uses frame time as the discriminator** (`median_ms > 25.0`, i.e. slower
+   than 40 fps, means "world"). The static screen sits at 18.5 ms and is
+   excluded correctly today only by accident; as the world gets faster this gets
+   steadily more wrong.
+
+A far stronger discriminator now exists: **draws per frame**. The static screen
+is **5 draws/frame**; the world is **3,369** — a ~600× separation, against a
+frame-time gap of under 2×. The code's own comment says draw counts "cannot
+separate [the UI] from the world" because the account picker draws up to 3,328
+per batch — but that is about *batch* size during the menu, not sustained
+per-frame draws, and the measured gap settles it.
+
+Suggested change (not applied here — every historical number in this document
+was produced under the current definition, so changing it silently would make
+old and new runs quietly incomparable): classify on sustained draws/frame, and
+find the **longest qualifying contiguous stretch** anywhere in the run rather
+than requiring it at the end. Whoever re-baselines should make this change
+first, in one commit, and state in the results that the definition changed.
+
 ### Layer 5 (candidate) — Rendering coverage: visibility before speed (found 2026-12-04)
 
 > **RESOLVED 2026-12-04 — bucket 3 was never a stride/alignment problem.** The
