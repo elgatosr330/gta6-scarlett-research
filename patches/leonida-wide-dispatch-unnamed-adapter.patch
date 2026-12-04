@@ -1,0 +1,50 @@
+diff --git a/d3d12/crates/leonida-gpu/src/indirect.rs b/d3d12/crates/leonida-gpu/src/indirect.rs
+index 2ba5eda57..33f562202 100644
+--- a/d3d12/crates/leonida-gpu/src/indirect.rs
++++ b/d3d12/crates/leonida-gpu/src/indirect.rs
+@@ -380,13 +380,25 @@ fn wide_seen(groups: u32) -> [u32; 4] {
+ /// or runs anything else stays at 65,535.
+ fn runs_wide(device: &ID3D12Device) -> bool {
+     static ASKED: std::sync::Mutex<Vec<((u32, i32), bool)>> = std::sync::Mutex::new(Vec::new());
+-    let Some(adapter) = adapter_of(device) else {
+-        return false;
+-    };
+-    if adapter.Flags & windows::Win32::Graphics::Dxgi::DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0 {
++    // The card is asked whatever DXGI says of it. Naming the adapter is a
++    // convenience (a software one is not worth asking, and the answer is kept
++    // under its number), not the answer itself: where the card cannot be named
++    // the question still has one, and the program below is what gives it.
++    // Under Wine the name can go missing on its own — `EnumAdapterByLuid` has
++    // to match a number from one carrier (the Direct3D 12 one) against another
++    // carrier's list (DXGI's), and on a machine with more than one card, or
++    // with DXGI coming from elsewhere, it need not find it. Before, that went
++    // to "this card does not run wide dispatches" with nothing said, and every
++    // indirect dispatch past 65,535 groups was cut for the rest of the run.
++    let adapter = adapter_of(device);
++    if adapter.is_some_and(|a| {
++        a.Flags & windows::Win32::Graphics::Dxgi::DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0
++    }) {
+         return false;
+     }
+-    let key = (adapter.AdapterLuid.LowPart, adapter.AdapterLuid.HighPart);
++    // SAFETY: a plain query of the device's own number.
++    let luid = unsafe { device.GetAdapterLuid() };
++    let key = (luid.LowPart, luid.HighPart);
+     let mut asked = ASKED.lock().unwrap_or_else(|e| e.into_inner());
+     if let Some(&(_, runs)) = asked.iter().find(|(k, _)| *k == key) {
+         return runs;
+@@ -394,9 +406,12 @@ fn runs_wide(device: &ID3D12Device) -> bool {
+     let started = std::time::Instant::now();
+     let seen = ask_wide(device, WIDE);
+     let runs = seen.as_ref().is_ok_and(|seen| *seen == wide_seen(WIDE));
+-    let name = String::from_utf16_lossy(&adapter.Description);
++    let name = adapter.map_or_else(
++        || "one DXGI did not name".to_owned(),
++        |a| String::from_utf16_lossy(&a.Description).trim_end_matches(char::from(0)).to_owned(),
++    );
+     tracing::info!(
+-        card = name.trim_end_matches(char::from(0)),
++        card = name,
+         runs,
+         asked = WIDE,
+         ?seen,

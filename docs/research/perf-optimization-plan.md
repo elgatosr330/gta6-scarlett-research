@@ -406,6 +406,16 @@ draws/frame, owner-confirmed visible). Two assumptions in its phase classifier
    excluded correctly today only by accident; as the world gets faster this gets
    steadily more wrong.
 
+**Checked and cleared while here — `LEONIDA_LOG` is overloaded but harmless.** leonida reads
+`LEONIDA_LOG` as a *tracing filter* (a `RUST_LOG`-style directive; `leonida-core/src/logging.rs`
+`resolve_filter`), while our tooling uses it as a *log file path* — and four of the five A/B
+wrapper scripts (`v11a`, `v11b`, `v11c`, `v12a`) **export** it into the game's environment. That
+would be serious if the path parsed as a directive, since those are exactly the measurement runs.
+Tested against the pinned `tracing-subscriber` 0.3.23: a path is **rejected**
+(`invalid filter directive`), so `try_new().ok()` yields `None` and it falls back to `RUST_LOG`
+and then the default level. No logging is lost. Left as-is; noted because it is a live footgun if
+anyone ever picks a log filename that *does* parse as a directive.
+
 A far stronger discriminator now exists: **draws per frame**. The static screen
 is **5 draws/frame**; the world is **3,369** — a ~600× separation, against a
 frame-time gap of under 2×. The code's own comment says draw counts "cannot
