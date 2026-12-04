@@ -287,6 +287,80 @@ guard() whole-clean fast path. **Revised prediction: watch count should drop sub
 hole-range re-asks are the bulk of the 658), not "barely move"** — the unguarded-pool fallback
 (WIDE_HALF=1) is now a lower-probability branch.
 
+#### A/B result v10 (2026-12-04): INCONCLUSIVE — confounded run; no Port #8 rendering regression
+
+User ran v10 (`LEONIDA_PUBLISH_ASKED=1`) 5–6 min during the **intro cutscene** (subtitles on
+screen, "shaders kept compiling" top-right), audio died at ~1 min. Log:
+`~/leonida-tools/game_run_tuned.log` (2026-12-04T02:19:25→02:31:22Z).
+
+| Metric | v9 baseline (steady world) | v10 run (intro cutscene) | Read |
+|---|---|---|---|
+| fps / median frame | 5.4 / 183 ms | 5.7 / 172.6 ms | +0.3 fps, −10 ms — within noise; scenes differ |
+| Kernel watch asks | 658/frame @ ~340 ms | 570/frame @ 414–461 ms | count −13% (predicted direction) but time UP — confounded by cutscene + ongoing shader compilation eating CPU |
+| Landed draws/frame | 321 | 208 | both far below ~1,100+ issued → both runs render a mostly-black world |
+| Draw drops/frame | 92 (all intentional skips) | 105 (all intentional skips) | same pattern — see diagnosis below |
+| Indirects dropped/frame | 4,068 ("not bounded") | 895 ("not bounded") | safety-clamp refusals in both; scene-dependent volume |
+| Pipeline queue at world entry | **q=511 burst** (08:50:34), drained by +57 s | max q=25 (mid-cutscene blip) | see diagnosis below |
+
+**Black-screen diagnosis — NOT a Port #8 regression.** Per-pipeline drop diagnostics
+(`host.rs:13726`) in *both* logs show every draw drop is an intentional skip (`skipped shader`
+RT list, `structure builder off`); the only non-intentional reason present in either run is
+`indirect kind N: not bounded (no clamp, or arguments not 4-byte aligned)`
+(`draw.rs:6791`, clamps via `indirect::bound_ahead/bound_packed`). "being made" diagnostics:
+v9 = 5 lines total, v10 = 1. So in neither run are world draws being dropped for missing
+pipelines — the world is black because **only 208–321 of ~1,100+ per-frame executions land on
+the GPU at all**, and that was already true in v9 (user's own v9 report: "something is starting
+to form in the middle"). The q=511 compilation burst happened in v9 but not v10; both runs
+started from an empty pipeline library (v9: `no host pipeline library yet`; v10:
+`library saved bytes=248 made=1`), so cache state cannot explain it — the leading explanation is
+**scene content**: v9 reached the open world (whose first frame wants 1,200+ new pipelines per
+`make.rs` module docs) while v10 stayed in the intro cutscene for the whole run. Port #8's
+publish path (`watch.rs`) has no mechanism to suppress pipeline queueing (`ready()` →
+`start(p, REQUESTED)` at `pipeline/make.rs:402` is untouched by it).
+
+**Audio death at ~1 min:** no leonida errors in the 02:20:30–45 window — only the persistent
+WARN pattern of three 55,552-byte textures (slots 118/125/133 @ 0xda3ae0000/…b80000/…bf0000)
+re-uploaded every ~9 frames (`frames_after_upload=9`, `late=` counting up) — a cutscene video
+texture. Likely a game/Wine audio-thread stall under CPU saturation from shader compilation;
+not Port #8's mechanism (publish path does not touch audio).
+
+**Verdict: v10 = inconclusive.** Per §7 the comparison needs the *same scene*. Clean re-run
+protocol for the next user run (v10 again, then v9 back-to-back if time allows):
+1. Launch `bash ~/leonida-tools/launch_tuned.sh` (v10), **skip/fast-forward the intro cutscene**
+to the open world.
+2. Stand still 3–5 min in one spot; let it run to a *clean quit* so the pipeline library is
+saved (warm cache for the following run — both prior runs were cold).
+3. `python3 tools/run_summary.py ~/leonida-tools/game_run_tuned.log` +
+`grep 'copies per frame' … | tail -5`; compare against v9's 5.4 fps / 658 watches @ ~340 ms.
+Decision rule unchanged: steady world ≥ ~10 fps → Port #8 confirmed; watch count barely moved
+→ WIDE_HALF=1 becomes rank-next.
+
+**Queue status:** v10 re-run (clean) → v11a → v11c → [v11b] → v12a. The rendering-coverage
+work below is a *separate track* — it changes what renders, not frame cost, so it must not be
+mixed into the A/B queue.
+
+### Layer 5 (candidate) — Rendering coverage: visibility before speed (found 2026-12-04)
+
+The v10 log analysis surfaced a bigger problem than watch overhead: **the game is mostly black in
+every run because most per-frame GPU work never lands.** ~1,100+ draw/indirect executions are
+issued per frame; 208–321 land. The rest fall into three buckets:
+
+1. **Skip-listed RT shaders (~143/frame):** the launcher's `LEONIDA_SKIP_PIPELINES` list skips
+   ~1,034 ray-tracing shaders by design (`pipeline.rs::skipped_shader`). This box has an RTX 5060
+   Ti with real RT hardware — a subset of these may be runnable. Experiment: trim the skip list /
+   `LEONIDA_BVH_BUILDER=1` + `LEONIDA_ACTIVATE_RAYS` on a *separate* experimental launch, never in
+   the A/B queue.
+2. **Structure-builder-off stages (~89–103/frame):** ray-tracing structure builder is off by
+   default (`make.rs:72-130`, `LEONIDA_BVH_BUILDER`). Same experiment family as (1).
+3. **Indirects "not bounded" (895–4,068/frame):** leonida refuses indirect executions whose
+   argument buffers its clamp cannot bound (`draw.rs:6791`; clamps in `indirect::bound_ahead` /
+   `bound_packed`). This is the largest single bucket and a real engineering task (understand why
+   the clamp gives up on this game's argument layouts) — no env-var knob exists. Parked until the
+   A/B queue finishes; it is where most of the missing picture is.
+
+A visible 10 fps beats an invisible 30: once Port #8 is confirmed (or not), coverage work becomes
+the primary target for "actually see the game".
+
 ### Layer 4d — Upstream delta scan: ProjectLeonida/mandy is 18,748 commits ahead (2026-12-03)
 Our base is `f37c4a8`; upstream main is `fba6f09ce`. **Do not rebase before the Port #8 A/B** —
 a new binary would confound it. Findings from scanning the delta:
