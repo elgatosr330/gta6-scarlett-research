@@ -335,6 +335,22 @@ saved (warm cache for the following run — both prior runs were cold).
 Decision rule unchanged: steady world ≥ ~10 fps → Port #8 confirmed; watch count barely moved
 → WIDE_HALF=1 becomes rank-next.
 
+**A/B re-run #2 (2026-12-04, 03:33–03:52 UTC): INCONCLUSIVE — ~45 s world window; new failure mode.**
+Timeline from `game_run_tuned.log`: menu at 60 fps → world pack opened 03:34:04 → **in-world
+rendering 03:34:39–03:35:23 only** (13 → 3.1 → 1.4 fps, bottom 691 ms/frame — streaming ramp, not
+steady state) → game **silently left world rendering ~03:35:28** → static screen for 17 min
+(5 draws/frame @ ~53 fps; zero `dstorage` opens = streaming fully stopped; no errors/warnings in
+the window) → died on a Wine `loader_section` critical-section timeout at 03:52:38. Steady state
+was never reached, so the Port #8 verdict is still pending. **New failure mode to track:** silent
+exit from world rendering after ~45 s (prior runs stayed in-world for minutes); by 03:35:18 the
+indirect mesh dispatches had already collapsed to 0 groups asked — no leonida error at the
+transition. Operational notes: (a) the diagnostic binary was swapped *while this run was live* — a
+file swap cannot affect an already-running process, so the log contains no `indirect clamp fail`
+lines; classification requires a **fresh launch after** `diag_indirect.sh on`. (b) The v13a launch
+attempt died at startup with ENOSPC on `/run/user/1000` (tmpfs) — transient, resolved (6.2 G free
+after); the first run was still alive when v13a launched; **kill the old run before launching a new
+one** and check `df -h /run/user/1000`.
+
 **Queue status:** v10 re-run (clean) → v11a → v11c → [v11b] → v12a. The rendering-coverage
 work below is a *separate track* — it changes what renders, not frame cost, so it must not be
 mixed into the A/B queue.
