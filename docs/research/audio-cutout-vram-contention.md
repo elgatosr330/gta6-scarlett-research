@@ -1,6 +1,9 @@
 # The audio cutout may be starvation, not an audio bug
 
-**Date:** 2026-12-04. **Status:** strong hypothesis, decisive test not yet run.
+**Date:** 2026-12-04. **Status: FALSIFIED.** The decisive test was run and the
+hypothesis in this document is WRONG. Kept because the PipeWire bisect result in
+it is sound and still load-bearing, and because the wrong turn is worth
+recording. See "Result of the decisive test" at the bottom.
 
 ## What the PipeWire bisect established
 
@@ -98,3 +101,95 @@ under Wine at all -- see [audio-capture-unusable-under-wine.md](audio-capture-un
 Screenshots on this host must use `spectacle -b -n -f` (KDE Plasma Wayland).
 `ffmpeg x11grab` and ImageMagick `import` both capture a **pure black** root
 (`Colors: 1`) because XWayland's root holds no compositor surfaces.
+
+
+---
+
+# Result of the decisive test: the hypothesis above is WRONG
+
+Run 4, with the local AI unloaded and nothing else changed:
+
+```
+GPU memory before launch : 1,297 MiB / 16,311 MiB   (llama-server gone)
+frame rate at the cutout : 13.1-15.1 fps, 66.4-76.3 ms/frame
+draws/frame              : 2,043-2,717
+GPU utilisation          : 70%
+```
+
+That frame time sits inside our healthy historical band (`game_run_ge.log`
+83.7 ms, `game_run_stock.log` 106.0 ms at comparable draw counts).
+
+**The audio cut anyway.**
+
+So the audio failure is **real, reproducible, and independent of frame rate and
+of GPU/VRAM contention**. Everything above about starvation explaining the
+symptom is wrong and should not be cited.
+
+## What the contention did do
+
+It was real, and it was large -- at equal draw counts (~2,000-2,500) the
+contended runs were 14-24x slower:
+
+| run | draws/frame | median ms/frame |
+|---|---|---|
+| `game_run_ge.log` | 2281 | 83.7 |
+| `game_run_stock.log` | 2002 | 106.0 |
+| `game_run_tuned.log` | 2493 | 146.8 |
+| audiodiag run 1 (contended) | 2320 | 2056.4 |
+| audiodiag run 2 (contended) | 2987 | 2033.0 |
+| audiodiag run 3 (contended) | 1935 | 1977.2 |
+
+So contention was worth measuring and is worth avoiding. It simply was not the
+cause of the audio bug.
+
+## The mistake, recorded
+
+The error was reading a **60 fps stretch** early in run 3 as evidence that the
+renderer was healthy and something later broke it. It was not: that stretch ran
+at **6-13 draws/frame** -- a loading screen. Draw count, not frame time, was the
+variable that mattered, and comparing frame times across different draw counts
+is meaningless. The control table above is the comparison that should have been
+made first.
+
+## What run 4 actually found
+
+Opus activations per 10 s bucket:
+
+```
+23:39:2x - 23:40:1x    33-58 per bucket     normal
+23:40:2x - 23:41:1x    0                    ~60 s with NO activations
+23:41:2x               286                  burst
+23:41:3x               91
+```
+
+Audio decode stops dead for about a minute, then floods.
+
+**Opus and XMA are separate decoders.** `apu.rs` handles Opus (music, streamed
+dialogue); `audio.rs` handles XMA voices through the SHAPE emulation (one-shot
+SFX). The reported symptom -- music dies, footsteps continue -- is exactly a
+failure confined to the Opus path, with XMA unaffected. That is now the subject
+of the investigation. See
+[xma-decoder-starvation-darner-1970.md](xma-decoder-starvation-darner-1970.md)
+for the thread-priority lead, which targets the **XMA** decoder and so may be
+aimed at the wrong decoder entirely.
+
+## Why the logs cannot yet answer it
+
+`apu.rs` contains exactly three `tracing::` calls in the whole file
+(`apu.rs:237`, `:267`, `:346`) and **none of them is on a failure path**:
+
+| path | result | logged? |
+|---|---|---|
+| queue depth exceeded | `QUEUE_FULL` | **no** |
+| `PROCESS` on a stream with no decoder | `INVALID_STREAM` | **no** |
+| unknown command kind | `INVALID_COMMAND` | **no** |
+| the decode work itself | — | **no** |
+
+So "the title stopped submitting audio commands" and "leonida refused the
+title's audio commands" produce *identical* logs. This is the same silent-refusal
+pattern already documented for the pipeline methods and the `card-compare`
+shader.
+
+`patches/apu-instrumentation.patch` adds throttled logging to all three failure
+paths plus a periodic decode counter, and logs `commands_per_stream` (the queue
+depth, 1-16, chosen by the title) which the connect line never recorded.
