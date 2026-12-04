@@ -1,0 +1,40 @@
+# Patch: Skip MEM_WRITE_WATCH for CPU-only memory (no GPU access)
+#
+# Rationale: leonida adds MEM_WRITE_WATCH to all constrained allocations so it
+# can track which pages the CPU wrote and copy only those to the GPU. But if
+# the memory has NO GPU access bits (protect & 0x7800 == 0), the GPU will never
+# read it, so tracking writes is pure overhead.
+#
+# The game's 8 GB master arena (protect=0x4) and other CPU-only regions make up
+# the majority of watched memory. The perf log shows "570 watches 414 ms, 4471 MB
+# checked" per frame — most of which is CPU-only memory that never goes to GPU.
+#
+# Expected impact: reduce watch/refresh work by eliminating CPU-only regions
+# from the tracking set. Should reduce the "copies X ms" and "watches Y ms"
+# numbers in the per-frame log.
+#
+# Safety: behind LEONIDA_CPU_ONLY_NO_WATCH=1 env var for A/B testing.
+# If a region later gets its protection changed to include GPU access, leonida's
+# existing protection-change handler will need to start watching it (TODO).
+
+--- a/d3d12/crates/leonida-hle/src/modules/xmem.rs
++++ b/d3d12/crates/leonida-hle/src/modules/xmem.rs
+@@ -150,6 +150,14 @@
+     let constrained = base.is_null();
+     if constrained {
+         kind |= MEM_RESERVE;
+-        // The GPU side copies only the pages the title wrote since its last
+-        // copy (`leonida_gpu`, decision 0007); placeholders cannot be
+-        // watched (their physical-page views are copied whole).
+-        if kind & MEM_RESERVE_PLACEHOLDER == 0 {
++        // The GPU side copies only the pages the title wrote since its last
++        // copy (`leonida_gpu`, decision 0007); placeholders cannot be
++        // watched (their physical-page views are copied whole).
++        // CPU-only memory (no GPU access bits) never goes to the card, so
++        // watching it is pure overhead. (LEONIDA_CPU_ONLY_NO_WATCH=1)
++        let gpu_reaches = asked & GPU_ACCESS != 0;
++        let no_watch = std::env::var("LEONIDA_CPU_ONLY_NO_WATCH").ok().as_deref() == Some("1");
++        if kind & MEM_RESERVE_PLACEHOLDER == 0 && (gpu_reaches || !no_watch) {
+             kind |= MEM_WRITE_WATCH;
+         }
+     }
