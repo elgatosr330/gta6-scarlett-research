@@ -4,8 +4,30 @@
 unified-memory (XMem / UMA) arenas, tying the granular decompilation docs together and stating the
 remaining optimization lever for a discrete system-RAM + VRAM PC.
 
-**Read this with:** [`uma-memory-manager.md`](./uma-memory-manager.md) (the 9 XMem functions in detail)
-and [`xmem-flag-analysis.md`](./xmem-flag-analysis.md) (all 74 call sites, flag/tag bit decode, patch status).
+**Read this with:** [`uma-memory-manager.md`](../../../gta6-scarlett-research/docs/decompilation/uma-memory-manager.md)
+(the 9 XMem functions in detail) and
+[`xmem-flag-analysis.md`](../../../gta6-scarlett-research/docs/decompilation/xmem-flag-analysis.md)
+(all 74 call sites, flag/tag bit decode, patch status). Both live in the public
+research repo; only this `notes/` + `work/` tree holds verbatim decompilation.
+
+> ## ⚠ Re-baseline required (2026-12-04) — read before acting on §1 or §5
+>
+> The cost measurements this document reasons from (the "~2 GB/frame" shadow
+> compare, and the conclusion that **"the optimization target is the memory
+> model, not the renderer"**) were all taken while the renderer was silently
+> dropping roughly 90% of the scene. Wine's bundled `d3dcompiler_47.dll` could
+> not compile leonida's runtime argument-clamp shader, so every indirect
+> execution was refused: only 208–321 of ~1,100+ draws per frame ever reached
+> the GPU. Fixed 2026-12-04 by using Microsoft's native d3dcompiler; draws
+> landing went to **3,369/frame** and the world became visible. See
+> [`wine-d3dcompiler-black-world.md`](../../../gta6-scarlett-research/docs/research/wine-d3dcompiler-black-world.md).
+>
+> Those numbers therefore describe a frame in which the GPU was nearly idle and
+> CPU-side write tracking had little to compete with. **The claim that write
+> tracking dominates is unproven for a frame that actually draws the world** and
+> must be re-measured before the §5 lever is prioritized on its strength. The
+> §2–§4 and §8 *structural* findings (arena construction, flag/tag decode, call
+> sites) are unaffected — they are static reads of the binary.
 This doc does **not** re-derive their tables; it adds the end-to-end construction narrative and the
 classification strategy.
 
@@ -112,11 +134,44 @@ budgeting rather than replacing it.
 **Subtags are semantic category codes, not unique region IDs `[obs]`.** Across the decompiled allocators the same
 subtag recurs in independent functions — `0x2004` appears in both the arena builder (`FUN_141e86440`) and the
 per-resource commit (`FUN_14193de10`); `0x2404` appears in both the arena builder and the root VM init
-(`FUN_141e1cf60`). Observed subtags so far: `0x4, 0x801, 0x1004, 0x1404, 0x2004, 0x2404, 0x8404, 0x22004,
+(`FUN_141e1cf60`). Observed subtags: `0x4, 0x801, 0x1004, 0x1404, 0x2004, 0x2404, 0x8404, 0x22004,
 0x42404` — most share a `…04` low byte with the high nibble varying, i.e. a hierarchical category/sub-type
-encoding. **Consequence:** leonida can key its RAM-vs-VRAM policy on the *subtag value* at allocation time (a small
-`subtag → {ram-only | vram-once | shared}` table) instead of tracking per-region identity — cheaper than the current
-track-everything approach, and it needs no new game-side patching.
+encoding. **Consequence:** leonida can key its RAM-vs-VRAM policy on the *(subtag, flags)* pair at allocation time
+instead of tracking per-region identity — cheaper than the current track-everything approach, and it needs no new
+game-side patching.
+
+#### Subtag → Role decode (draft policy table) `[obs]` mapping / `[inf]` role
+
+All nine observed subtags, their allocation context, and a suggested discrete-memory policy. The **flags** column is
+load-bearing: the GPU-coherent bit (`0x400000`) distinguishes genuinely shared regions from CPU-primary ones.
+
+| Subtag | Flags | Tag | Caller(s) | Inferred role `[inf]` | Suggested policy |
+|--------|-------|-----|-----------|----------------------|-----------------|
+| `0x4` | `0x20402000` (coherent+2M) | `0x21` | vmemcfg, FUN_141e6c110 | **Primary master pool** (8 GB class) — the live unified-memory arena both CPU and GPU address | `shared` (track) |
+| `0x801` | `0x20402000` (coherent+2M) | `3` | vmemcfg, FUN_141e6c110 | **Secondary/mirror master pool** — allocated as a pair with `0x4`, same size; likely the CPU-view or staging mirror of the primary | `shared` (track); *candidate for `ram-only` if confirmed to be a CPU-side copy* |
+| `0x1004` | `0x20406000` (EXT+coherent+2M) | `0x27` | arena builder, region 1/5 | **Primary GPU resource pool** — largest arena sub-region; textures, meshes, large buffers | `vram-once` (upload at init, sparse change tracking) |
+| `0x1404` | `0x20406000` (EXT+coherent+2M) | `0x27` | arena builder, region 2/5 | **Secondary GPU resources** — shaders, constant buffers, smaller per-frame data | `vram-once` |
+| `0x8404` | `0x20406000` (EXT+coherent+2M) | `0x27` | arena builder, region 3/5 | **Special/system arena region** — high bit (`0x8000`) distinguishes it; possibly RT/BVH or driver-managed data | `shared` (conservative; investigate before relaxing) |
+| `0x2404` | `0x20406000` / `0x20003000` | `0x27` / `0x283` | arena builder region 4/5; vmemcfg per-subsystem | **General subsystem working set** — dual appearance means the same category is instantiated with different memory characteristics in different contexts | `shared` |
+| `0x2004` | `0x20406000` / `0x20003000` | `0x27` / `0x283` | arena builder region 5/5; arena_a FUN_14193de10 (per-resource commit) | **Resource staging/commit pool** — where individual GPU resources are staged before the `+0x428` vtable commit; VA-translation logic lives here | `vram-once` (staging → upload → done) |
+| `0x22004` | `0x20003000` (no coherent bit) | `0x183` | vmemcfg ×3 | **CPU-primary subsystem pools** (×3) — lack the GPU-coherent flag; likely audio, physics, AI, or other CPU work queues | **`ram-only`** (no GPU tracking needed) ← *biggest potential win* |
+| `0x42404` | `0x20401000` (coherent, no 2M) | `0x283` | devinit FUN_142478440 | **Device-init scratch** — 64 KB, one-time, at device creation; gone after init | `ram-only` (tiny, transient) |
+
+**Reading the table for a leonida policy:**
+
+1. **Immediate win (no risk):** `0x22004` ×3 + `0x42404` lack the GPU-coherent flag. If leonida skips write-tracking
+   for regions allocated without bit `0x400000`, that eliminates four allocation sites (three subsystem pools + one
+   scratch) from the shadow-compare path with zero risk of breaking GPU visibility — the game itself does not mark
+   them as GPU-coherent.
+2. **Medium win (needs validation):** Arena regions 1–2 (`0x1004`, `0x1404`) are the largest sub-regions and are
+   uploaded once at init then read by the GPU. If leonida can classify them as "upload-once, track-sparse" rather than
+   "shadow-compare every frame," that removes the bulk of the ~2 GB/frame compare cost.
+3. **Conservative:** The two masters (`0x4`, `0x801`) and region 3 (`0x8404`) stay fully tracked until their access
+   patterns are profiled in a visible-world run (post d3dcompiler fix).
+
+> **Caveat:** the role column is inferred from (flags, tag, caller context). The *mapping* (which subtag appears at
+> which call site with which flags) is `[obs]`. Before implementing the policy in leonida, a runtime trace of actual
+> CPU-write vs GPU-read patterns per region (post black-screen fix) would confirm or refine rows 2–3.
 
 | Lever | Mechanism | Status |
 |-------|-----------|--------|
@@ -132,9 +187,11 @@ track-everything approach, and it needs no new game-side patching.
 1. **Full decompilation of the five UMA targets** — *done* (Ghidra batch landed 2026-12-04):
    `devinit FUN_142478440`, `vmemcfg FUN_141e1cf60`, `arena_a FUN_14193de10`, and APU callers
    `FUN_140048390` / `FUN_144f20900`. Findings in the [§8 addendum](#8-addendum--full-function-decompilation-ghidra-batch-2026-12-04-obs).
-2. **Map the subtags** to semantic roles — *partially done*: cross-function reuse confirms they are category codes,
-   not region IDs (see §5); a full `subtag → role` decode of each observed code is still open and is what turns the
-   §5 lever into a concrete policy table.
+2. **Map the subtags** to semantic roles — *done* (draft): all nine observed subtags are decoded in the
+   [§5 policy table](#subtag--role-decode-draft-policy-table-obs-mapping-inf-role). The mapping is `[obs]`; the role
+   assignments are `[inf]` and need runtime validation (CPU-write vs GPU-read trace per region) before the leonida-side
+   policy is implemented. **Next:** profile a visible-world run to confirm which regions are actually CPU-written
+   per-frame vs upload-once.
 3. **Finish decoding** the remaining `XMemVirtualAlloc` flag bits. *(The `XMemAllocatePhysicalPages` flags are now
 decoded — see §8: three values, a common base bit plus two independent option bits.)*
 
