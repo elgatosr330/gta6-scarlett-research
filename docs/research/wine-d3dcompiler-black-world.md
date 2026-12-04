@@ -188,6 +188,16 @@ working tree (the Port #8 `LEONIDA_PUBLISH_ASKED` work in `watch.rs`, the
 instrumentation in `host.rs`) and drop the clamp-shader and `card_budget`
 hunks — with the native DLL in place they buy nothing.
 
+## 5b. It was not three shaders — it was twenty-one
+
+A full audit of every runtime-compiled shader (56 target/entry combinations)
+found **21 that fail under Wine and compile under Microsoft**, eleven of them on
+the default play path: the entire indirect-light stand-in, the card-resident
+copy subsystem, the NVIDIA pipeline library, the upscaler, and a wide-dispatch
+probe whose failure is logged as a false statement about the *hardware*. Four of
+them had never appeared in any log, because one failed compile masks the rest.
+Full table and consequences: [wine-shader-audit.md](wine-shader-audit.md).
+
 ## 6. Why this matters beyond this machine
 
 Every Linux/Proton user of a VIctory-family runtime that compiles helper shaders
