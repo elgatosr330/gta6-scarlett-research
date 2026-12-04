@@ -135,8 +135,8 @@ track-everything approach, and it needs no new game-side patching.
 2. **Map the subtags** to semantic roles — *partially done*: cross-function reuse confirms they are category codes,
    not region IDs (see §5); a full `subtag → role` decode of each observed code is still open and is what turns the
    §5 lever into a concrete policy table.
-3. **Finish decoding** the remaining `XMemVirtualAlloc` flag bits and the two
-   `XMemAllocatePhysicalPages` flags (`0x180` vs `0x280`).
+3. **Finish decoding** the remaining `XMemVirtualAlloc` flag bits. *(The `XMemAllocatePhysicalPages` flags are now
+decoded — see §8: three values, a common base bit plus two independent option bits.)*
 
 > Not open: the APU path is **audio-only** (Opus decoder, no GPU compute) per
 > [`xmem-flag-analysis.md`](./xmem-flag-analysis.md); and there is **no central frame-rate/streaming knob** —
@@ -193,6 +193,18 @@ matching the §3 arg mapping exactly.
 against `0xa000065f4259b`, makes an early 64 KB allocation (`XMemVirtualAlloc(0, 0x10000, 0x20401000, 0x283,
 subtag=0x42404)`), and later constructs the **`XboxBvhBuilder`** (RT/BVH) from that device. This is why RT-off
 (`LEONIDA_SKIP_PIPELINES`) is a first-class lever: BVH/RT is built at init, not lazily.
+
+**`XMemAllocatePhysicalPages` flag decode `[obs]`.** Three distinct flags appear across the decompiled allocators,
+each a common base bit plus two independent option bits:
+
+| Flag | Bits | Callers |
+|------|------|---------|
+| `0x180` | base `0x80` + optA `0x100` | `FUN_1422163d0` (physical backing helper) |
+| `0x280` | base `0x80` + optB `0x200` | `FUN_141e86440` (arena builder), `FUN_145eb2780` |
+| `0x380` | base `0x80` + optA `0x100` + optB `0x200` | `FUN_141e6c110` (master-region allocator) |
+
+The "both options" value (`0x380`) is used by the master-region path, consistent with it backing the largest
+mappings.
 
 > All of the above is consistent with — and now confirms in full-function form — the per-function table in
 > [`uma-memory-manager.md`](./uma-memory-manager.md) and the flag decode in [`xmem-flag-analysis.md`](./xmem-flag-analysis.md).
