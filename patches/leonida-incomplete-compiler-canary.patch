@@ -1,0 +1,87 @@
+diff --git a/d3d12/crates/leonida-gpu/src/host.rs b/d3d12/crates/leonida-gpu/src/host.rs
+index 513b2f028..d1f633331 100644
+--- a/d3d12/crates/leonida-gpu/src/host.rs
++++ b/d3d12/crates/leonida-gpu/src/host.rs
+@@ -1994,6 +1994,62 @@ fn plane_pass() -> Option<&'static PlanePass> {
+     Some(PASS.get_or_init(|| PlanePass { made: Mutex::default() }))
+ }
+ 
++/// A shader of ours that uses only what every one of our shaders needs of the
++/// system's compiler: a read and an atomic through `RWByteAddressBuffer`.
++/// Microsoft's `d3dcompiler_47` takes it. The one Wine and Proton ship is a
++/// reimplementation that does not define either method, so it refuses this and
++/// most of our own shaders with it ([`say_if_compiler_is_incomplete`]).
++const CANARY: &str = r#"
++RWByteAddressBuffer b : register(u0);
++[numthreads(1, 1, 1)]
++void main() { uint was; b.InterlockedAdd(0, 1, was); b.Store(4, b.Load(0)); }
++"#;
++
++/// Said once, the first time a shader of ours does not compile: if the canary
++/// above does not compile either, the compiler is the incomplete one and that,
++/// not the shader, is the fault worth reporting.
++///
++/// Our shaders are compiled where they are first wanted and a failure is not
++/// fatal: the work each one stands for is dropped and the run goes on. That is
++/// deliberate, but it makes an incomplete compiler almost invisible — the only
++/// trace is a warning per shader, the first failure of a `?` chain hides the
++/// rest, and two of our probes report their failure as a fact about the card
++/// ("this card does not run wide dispatches", "the driver cannot write through
++/// a host-opened heap") rather than about the compiler. So it is worth saying
++/// plainly, once.
++pub(crate) fn say_if_compiler_is_incomplete() {
++    use std::sync::atomic::{AtomicBool, Ordering};
++    static SAID: std::sync::Once = std::sync::Once::new();
++    // The canary goes through `compile`, which calls us back when it fails:
++    // step aside rather than look at ourselves looking at ourselves (a `Once`
++    // entered again on its own thread does not come back).
++    static TRYING: AtomicBool = AtomicBool::new(false);
++    if TRYING.load(Ordering::Relaxed) {
++        return;
++    }
++    SAID.call_once(|| {
++        TRYING.store(true, Ordering::Relaxed);
++        let took_it = compile(CANARY, windows::core::s!("main"), windows::core::s!("cs_5_1")).is_ok();
++        TRYING.store(false, Ordering::Relaxed);
++        if took_it {
++            return;
++        }
++        tracing::error!(
++            "the system's shader compiler is incomplete: it refuses methods our own shaders need \
++             (RWByteAddressBuffer's Load and Interlocked*, RWTexture2D/3D's GetDimensions, \
++             stores to structured buffers and to indexed groupshared arrays). \
++             Wine and Proton ship such a compiler; Microsoft's d3dcompiler_47.dll takes all of \
++             them. Until one is in place, every shader of ours that needs them is dropped and the \
++             work it stands for goes undone: the indirect-argument clamp (with it, every indirect \
++             execution is refused and little of the world is drawn), the stand-in for the indirect \
++             light, the card's own copies, the pipeline library, the upscaler. \
++             Put Microsoft's d3dcompiler_47.dll in the prefix's system32 (winetricks d3dcompiler_47, \
++             or any copy of the redistributable; it is about 4 MB where the built-in one is under 1) \
++             and add d3dcompiler_47=n to WINEDLLOVERRIDES."
++        );
++    });
++}
++
+ /// Compiles function `entry` of `source` for `target` with the system's
+ /// compiler, as the indirect-argument clamp is (`crate::indirect`).
+ pub(crate) fn compile(
+@@ -2032,6 +2088,7 @@ pub(crate) fn compile(
+             };
+             tracing::warn!("a shader of ours: {}", String::from_utf8_lossy(text));
+         }
++        say_if_compiler_is_incomplete();
+         return Err(e);
+     }
+     let code = code.ok_or_else(windows::core::Error::empty)?;
+diff --git a/d3d12/crates/leonida-gpu/src/indirect.rs b/d3d12/crates/leonida-gpu/src/indirect.rs
+index 2ba5eda57..0a76001e1 100644
+--- a/d3d12/crates/leonida-gpu/src/indirect.rs
++++ b/d3d12/crates/leonida-gpu/src/indirect.rs
+@@ -560,6 +560,7 @@ fn make_from(device: &ID3D12Device, source: &str) -> windows::core::Result<Clamp
+             };
+             tracing::warn!("argument clamp: {}", String::from_utf8_lossy(text));
+         }
++        crate::host::say_if_compiler_is_incomplete();
+         return Err(e);
+     }
+     let code = code.ok_or_else(windows::core::Error::empty)?;
