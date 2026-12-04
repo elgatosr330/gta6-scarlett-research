@@ -358,6 +358,35 @@ issued per frame; 208–321 land. The rest fall into three buckets:
    the clamp gives up on this game's argument layouts) — no env-var knob exists. Parked until the
    A/B queue finishes; it is where most of the missing picture is.
 
+**Bucket 3 static analysis + diagnostic binary (2026-12-04).** The clamp's failure paths are now fully mapped
+(`indirect.rs`: `validate_layout` ~596, `bound_packed` ~639, `bound_ahead` ~700, `record_clamp_packed`
+~780; drop site `draw.rs:6791`). An indirect is dropped "not bounded" only when one of these fails:
+
+| Path | Fails when | Likelihood for our stable 895–4,068/frame drops |
+|---|---|---|
+| `validate_layout` (layout) | kind ∉ {0,1,2,10}; stride < min_stride (16/20/12 B); stride/src_offset/count_offset not 4-byte aligned; overflow | **High** — static property of the game's argument buffers; repeats identically every frame. Drops span kinds 0,1,2,10 (all supported), so it is stride or alignment, not kind |
+| GPU VA alignment (`record_clamp_packed`) | src/dst/budget virtual address not 4-aligned | Possible — also static per buffer |
+| `list.budget()` / `indirect_scratch()` (host.rs:10067/10186) | host allocation failure | **Low** — one-time catastrophic, would break everything else too |
+
+The failures were **silent** (`None`, no log), so no existing run can classify them. A rate-limited
+diagnostic patch (5 sites in `indirect.rs`, all behind `#[cfg(feature = "diagnostics")]`, behaviour
+identical) now logs the first 50 failures + 1-in-10,000 thereafter with kind/stride/records/src_offset/
+count_offset/pack or the three GPU addresses. Built with the exact deployed command (`--target
+x86_64-pc-windows-msvc --locked --profile diag -p leonida --features diagnostics,mimalloc`, 35 s) and
+staged at `~/tools/mandy/scripts/leonida-diag-indirect.exe` (sha256 `30514f8f…`). The deployed
+`leonida.exe` is **untouched** (`7d8dc01b…`, the Port #8 binary) — the clean v10 A/B re-run stays valid.
+
+**Classification protocol (when user returns):**
+1. Clean v10 steady-world A/B re-run with the current binary (unchanged).
+2. Swap: `cd ~/tools/mandy/scripts && mv leonida.exe leonida.exe.bak-v10 && cp leonida-diag-indirect.exe leonida.exe`; launch once via `launch_tuned.sh` for a few minutes into steady world.
+3. `grep "indirect clamp fail" ~/leonida-tools/game_run_tuned.log | sed 's/0x[0-9a-f]*/0xX/g' | sort | uniq -c | sort -rn | head`
+4. Restore: `mv leonida.exe.bak-v10 leonida.exe` (keep the diag binary for later runs).
+
+**Interpretation → fix direction:** `stride < min_stride` → game uses a record layout the clamp shader
+does not support → extend the clamp (upstream contribution candidate); unaligned `src_offset` → console
+argument-buffer pattern → relax validation + clamp accordingly; `[rec-align]` → buffer created without
+the alignment leonida assumes; `*-budget`/`*-scratch` → allocation pressure (would be a different bug).
+
 **Ready to run — `tools/v13a_rt_visibility.sh`** (also at `~/leonida-tools/`): byte-identical
 to the v10 launcher except the RT skip list is dropped and `LEONIDA_BVH_BUILDER=1` is set, with a
 separate log (`game_run_rt.log`) so it never clobbers A/B data. Rationale: without the builder the
@@ -461,7 +490,7 @@ exactly one switch, own log via `LEONIDA_LOG`; repo copies in `tools/`). Windows
 `launch_tuned.ps1 -Variant v11a|v11b|v11c|v12a`. Then: rebase onto upstream main +
 re-apply Port #8 (low risk per item 6), rebuild, re-validate.
 
-### Layer 5 — Binary patches (game side)
+### Game-side binary patches (live set, reference)
 - **Live set = known-good 6** (`patches/all-combined.json`): 5× arena GPU-reachable flag drops + XMemTransferMemory NOP. The 17 PAGES_2M drops (batch 2) were removed after the full 23-patch exe crashed instantly at boot — `PAGES_2M` selects 64 KiB AWE page granularity in leonida's xmem emulation, so dropping it breaks the ~6 GB arena mapping (`0x1100200000`) → exception 0x80000003. See `patches/004-drop-pages-2m-batch2.json` (marked DO NOT USE) and `docs/decompilation/uma-memory-manager.md`. Live exe: `game_scarlett_patched.exe` (= known-good 6p, sha256 `5676a82899ee1a5e...`; backup `game_scarlett_patched_6p_knowngood.exe`). Boot-verified in prior sessions (reaches world load).
 - Candidates once stable: resolution/render-scale forcing if DEVICE_TYPE=6 is insufficient; P2/P3 from UMA decomp (`FUN_14004c030` page-alloc batching, dual-heap pool shrink) — lower priority per Layer 4 verdict.
 
