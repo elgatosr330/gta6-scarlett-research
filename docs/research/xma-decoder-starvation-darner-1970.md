@@ -155,10 +155,41 @@ Note the correction this forces: larp's fix for the same observation is a
 priority knob, which is inert here. A port would have to give Opus a **dedicated
 pump thread**, not raise a priority.
 
-A second candidate from the same review, untested and cheap to test:
-`larp-hle/src/runtime.rs:184-189` notes the title's audio mixer *"sleeps about
-4 ms per 5.3 ms block ... a desktop process waits in 15.6 ms ticks unless it
-asks for finer ones."* leonida does call `timeBeginPeriod(1)`
-(`runtime.rs:246-275`), but **nobody has verified the granularity actually
-achieved under Flatpak Wine**. If `Sleep(1)` returns in 15.6 ms, the mixer runs
-~3x slow.
+### Timer granularity: tested and FALSIFIED (2026-12-05)
+
+The same review raised a second candidate -- `larp-hle/src/runtime.rs:184-189`
+notes the title's audio mixer *"sleeps about 4 ms per 5.3 ms block ... a desktop
+process waits in 15.6 ms ticks unless it asks for finer ones."* If `Sleep(1)`
+returned in 15.6 ms under our Wine, the mixer would run ~3x slow.
+
+Measured directly, with no GPU and no game: `tools/timertest.c`, cross-compiled
+with the MSVC toolchain and run under the **same Flatpak Wine and prefix** the
+game uses.
+
+```
+QPC frequency: 10000000 Hz
+--- WITHOUT timeBeginPeriod ---
+    Sleep(1) average: 1.055 ms     worst single wait: 1.061 ms
+--- WITH timeBeginPeriod(1) (returned 0 = TIMERR_NOERROR) ---
+    Sleep(1) average: 1.054 ms     worst single wait: 1.069 ms
+```
+
+**Wine's `Sleep(1)` is already ~1.05 ms, worst case 1.07 ms, and
+`timeBeginPeriod(1)` changes nothing** -- it returns success and the granularity
+is identical because it is already fine. There is no 15.6 ms tick here and no
+3x-slow mixer. Dead end, closed for 10 minutes of work and zero playthroughs.
+
+Method note worth keeping: mingw at `~/tools/mingw64` is **incomplete** (no
+`crt2.o`, no import libs), which is the real content of the old
+"cross-compile blocked" note. The working route is MSVC:
+
+```sh
+~/leonida-tools/binwrap/clang-cl /c /O2 /Fo:x.obj x.c
+~/leonida-tools/mamba/envs/leonida/bin/lld-link /winsysroot:~/.local/share/xwin-sdk \
+    /subsystem:console /out:x.exe x.obj winmm.lib
+```
+
+clang-cl drives `link.exe` by default, so compile and link must be separate
+steps. The Flatpak wine wrapper only mounts `/home/cj/Documents`,
+`/home/cj/tools/mandy/scripts` and `/home/cj/.local/share/leonida`, so a test
+binary must live under one of those or Wine cannot open it.
