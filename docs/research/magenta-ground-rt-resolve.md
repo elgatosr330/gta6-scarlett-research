@@ -1,7 +1,6 @@
 # The magenta ground: we skipped the passes upstream says cause it
 
-**Date:** 2026-12-04. **Status:** cause identified from upstream's own measured
-note; our launcher corrected; **not yet verified on screen.**
+**Date:** 2026-12-04. **Status: CONFIRMED FIXED** 2026-12-05 (run 9).
 
 ## The symptom
 
@@ -64,12 +63,24 @@ Two errors in four lines:
 behind `LEONIDA_SKIP_RT_RESOLVE=1`, exactly as upstream does. The startup banner
 no longer prints "RT off: YES" as if it were a win.
 
-## How to verify
+## Verified
 
-Look at the ground in gameplay. Upstream's metric is "magenta 0.00 per mille in
-316 frames"; ours is simply whether the road is grey instead of magenta. Watch
-frame time at the same time -- upstream measured 60-91 ms with these on, so a
-large regression would be a surprise rather than the expected cost.
+Run 9 (2026-12-05) was the first run with upstream's configuration actually in
+force -- the log confirms `LEONIDA_RT_RESOLVE=1`, `LEONIDA_ACTIVATE_RAYS=1`,
+`LEONIDA_BVH_MISS=1` and an empty `LEONIDA_SKIP_PIPELINES`.
+
+Operator's report: **"everything looked normal except for the usual cutscene
+bugs."** The magenta ground is gone. It had been present in every gameplay
+screenshot before this change.
+
+Worth stating plainly: this was never a Linux or NVIDIA porting problem. It was
+our launcher applying an upstream opt-in that upstream documents as *causing*
+the symptom, justified by a comment that misread upstream's number. The fix was
+to stop doing something, not to add anything.
+
+The separate cutscene/audio defect is unaffected by this change, as expected --
+different subsystem. It remains open; see
+[apu-lost-wakeup.md](apu-lost-wakeup.md).
 
 ## Provenance
 
