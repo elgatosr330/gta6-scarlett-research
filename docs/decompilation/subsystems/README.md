@@ -1,0 +1,66 @@
+# Decompiled Subsystem Map
+
+DMCA-safe: addresses, sizes and inferred roles only. No source.
+
+Modules found by call-graph community detection over the live function set; each module is labeled from its aggregate string/API signal.
+
+- [mod0000 rendering](mod0000_rendering.md) — 304 fns, 554,531 B
+- [mod0001 unlabeled](mod0001_unlabeled.md) — 202 fns, 354,434 B
+- [mod0002 audio](mod0002_audio.md) — 184 fns, 269,219 B
+- [mod0003 unlabeled](mod0003_unlabeled.md) — 157 fns, 222,596 B
+- [mod0004 unlabeled](mod0004_unlabeled.md) — 155 fns, 238,190 B
+- [mod0005 unlabeled](mod0005_unlabeled.md) — 142 fns, 307,266 B
+- [mod0006 rendering](mod0006_rendering.md) — 136 fns, 287,331 B
+- [mod0007 unlabeled](mod0007_unlabeled.md) — 135 fns, 205,885 B
+- [mod0008 unlabeled](mod0008_unlabeled.md) — 126 fns, 200,735 B
+- [mod0009 unlabeled](mod0009_unlabeled.md) — 126 fns, 185,500 B
+- [mod0010 unlabeled](mod0010_unlabeled.md) — 119 fns, 206,696 B
+- [mod0011 memory_xmem](mod0011_memory_xmem.md) — 115 fns, 201,059 B
+- [mod0012 rendering](mod0012_rendering.md) — 113 fns, 317,955 B
+- [mod0013 unlabeled](mod0013_unlabeled.md) — 109 fns, 185,316 B
+- [mod0014 unlabeled](mod0014_unlabeled.md) — 108 fns, 167,973 B
+- [mod0015 rendering](mod0015_rendering.md) — 104 fns, 263,509 B
+- [mod0016 rendering](mod0016_rendering.md) — 102 fns, 165,838 B
+- [mod0017 unlabeled](mod0017_unlabeled.md) — 102 fns, 128,019 B
+- [mod0018 memory_xmem](mod0018_memory_xmem.md) — 101 fns, 175,242 B
+- [mod0019 unlabeled](mod0019_unlabeled.md) — 96 fns, 161,879 B
+- [mod0020 unlabeled](mod0020_unlabeled.md) — 93 fns, 161,239 B
+- [mod0021 unlabeled](mod0021_unlabeled.md) — 88 fns, 147,218 B
+- [mod0022 unlabeled](mod0022_unlabeled.md) — 77 fns, 134,228 B
+- [mod0023 unlabeled](mod0023_unlabeled.md) — 75 fns, 111,034 B
+- [mod0024 unlabeled](mod0024_unlabeled.md) — 74 fns, 137,143 B
+- [mod0025 unlabeled](mod0025_unlabeled.md) — 72 fns, 155,314 B
+- [mod0026 unlabeled](mod0026_unlabeled.md) — 66 fns, 149,394 B
+- [mod0027 rendering](mod0027_rendering.md) — 58 fns, 109,559 B
+- [mod0028 unlabeled](mod0028_unlabeled.md) — 58 fns, 76,934 B
+- [mod0029 unlabeled](mod0029_unlabeled.md) — 55 fns, 71,347 B
+- [mod0030 unlabeled](mod0030_unlabeled.md) — 54 fns, 262,350 B
+- [mod0031 unlabeled](mod0031_unlabeled.md) — 53 fns, 123,618 B
+- [mod0032 unlabeled](mod0032_unlabeled.md) — 52 fns, 91,068 B
+- [mod0033 unlabeled](mod0033_unlabeled.md) — 51 fns, 62,478 B
+- [mod0034 unlabeled](mod0034_unlabeled.md) — 50 fns, 148,822 B
+- [mod0035 rendering](mod0035_rendering.md) — 47 fns, 67,029 B
+- [mod0036 unlabeled](mod0036_unlabeled.md) — 45 fns, 74,690 B
+- [mod0037 unlabeled](mod0037_unlabeled.md) — 40 fns, 59,038 B
+- [mod0038 unlabeled](mod0038_unlabeled.md) — 40 fns, 73,023 B
+- [mod0039 unlabeled](mod0039_unlabeled.md) — 39 fns, 54,778 B
+- [mod0040 unlabeled](mod0040_unlabeled.md) — 38 fns, 63,127 B
+- [mod0041 unlabeled](mod0041_unlabeled.md) — 36 fns, 76,172 B
+- [mod0042 unlabeled](mod0042_unlabeled.md) — 30 fns, 41,039 B
+- [mod0043 unlabeled](mod0043_unlabeled.md) — 27 fns, 36,574 B
+- [mod0044 unlabeled](mod0044_unlabeled.md) — 26 fns, 46,383 B
+- [mod0045 unlabeled](mod0045_unlabeled.md) — 25 fns, 49,586 B
+- [mod0046 unlabeled](mod0046_unlabeled.md) — 21 fns, 28,697 B
+- [mod0047 unlabeled](mod0047_unlabeled.md) — 20 fns, 52,560 B
+- [mod0048 networking](mod0048_networking.md) — 19 fns, 37,147 B
+- [mod0049 unlabeled](mod0049_unlabeled.md) — 19 fns, 21,489 B
+- [mod0050 unlabeled](mod0050_unlabeled.md) — 17 fns, 23,167 B
+- [mod0051 unlabeled](mod0051_unlabeled.md) — 17 fns, 22,551 B
+- [mod0052 unlabeled](mod0052_unlabeled.md) — 16 fns, 14,068 B
+- [mod0053 unlabeled](mod0053_unlabeled.md) — 16 fns, 24,056 B
+- [mod0054 unlabeled](mod0054_unlabeled.md) — 16 fns, 13,297 B
+- [mod0055 unlabeled](mod0055_unlabeled.md) — 15 fns, 15,369 B
+- [mod0056 unlabeled](mod0056_unlabeled.md) — 15 fns, 19,734 B
+- [mod0057 unlabeled](mod0057_unlabeled.md) — 15 fns, 65,079 B
+- [mod0058 unlabeled](mod0058_unlabeled.md) — 14 fns, 18,711 B
+- [mod0059 unlabeled](mod0059_unlabeled.md) — 14 fns, 31,911 B
