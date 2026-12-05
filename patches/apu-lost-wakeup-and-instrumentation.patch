@@ -1,14 +1,17 @@
 --- /tmp/claude-1000/-home-cj-Documents-gta6-scarlett-research/06c1285d-3d69-4259-8087-5f66f74ee562/scratchpad/apu.rs.orig	2026-12-04 15:43:42.825607889 -0800
-+++ d3d12/crates/leonida-hle/src/modules/apu.rs	2026-12-04 15:55:41.087247358 -0800
-@@ -268,6 +268,7 @@
++++ d3d12/crates/leonida-hle/src/modules/apu.rs	2026-12-04 17:19:43.670643605 -0800
+@@ -268,8 +268,10 @@
          streams,
          memory = input.memory,
          options = input.options,
 +        commands_per_stream = input.commands_per_stream,
          "audio decoder connected"
      );
++    start_watchdog();
      let connection = Arc::new(Connection {
-@@ -304,6 +305,32 @@
+         memory,
+         layout,
+@@ -304,6 +306,106 @@
      }
  }
  
@@ -32,16 +35,90 @@
 +static APU_POLLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 +static APU_DEQUEUED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 +static APU_EMPTY_DEQUEUE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++/// `process()` reports failures by writing `result.error` (E_INVALIDARG at
++/// :463 for a null/empty buffer, BAD_PACKET at :472 when libopus rejects the
++/// packet) and returning normally. The first version of this counter
++/// incremented after every `process()` call regardless, so a failing decode
++/// was indistinguishable from a good one and "decoded=N" overstated the work
++/// actually done. Count outcomes separately.
++static APU_BAD_PACKET: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++static APU_BAD_ARG: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++static APU_FRAMES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 +
 +/// Whether this hit should be logged: every power of two, then every 1000th.
 +fn apu_notable(n: u64) -> bool {
 +    n.is_power_of_two() || n % 1000 == 0
 +}
 +
++/// Ticks on its OWN clock, so a stalled title still produces evidence.
++///
++/// The periodic lines in `XApuGetResultCount` and the PROCESS arm only fire
++/// when the title calls us. When the title's audio thread stops entirely --
++/// which is the failure being chased -- those lines stop too, and the log
++/// cannot distinguish "the thread froze" from "the run ended". Run 7 died
++/// exactly there: the game was closed ~6 s after the music cut, inside a
++/// single sampling interval, so there was no sample inside the stall.
++///
++/// This thread samples every 2 s regardless. `polls` unchanged across a tick
++/// means the title's audio thread is not calling the APU at all -> it is
++/// blocked outside it (Wine WASAPI, streaming). `polls` rising while
++/// `decoded` is flat means the thread is alive and idle -> the stall is in
++/// the title's own logic.
++fn start_watchdog() {
++    static STARTED: OnceLock<()> = OnceLock::new();
++    STARTED.get_or_init(|| {
++        let _ = std::thread::Builder::new()
++            .name("leonida apu watchdog".into())
++            .spawn(|| {
++                use std::sync::atomic::Ordering::Relaxed;
++                let (mut last_polls, mut last_dec, mut quiet) = (0u64, 0u64, 0u32);
++                loop {
++                    std::thread::sleep(std::time::Duration::from_secs(2));
++                    let polls = APU_POLLS.load(Relaxed);
++                    let decoded = APU_DECODED.load(Relaxed);
++                    let (dp, dd) = (polls - last_polls, decoded - last_dec);
++                    if dp == 0 && dd == 0 {
++                        quiet += 1;
++                        tracing::warn!(
++                            quiet_ticks = quiet,
++                            silent_secs = quiet * 2,
++                            polls,
++                            decoded,
++                            frames = APU_FRAMES.load(Relaxed),
++                            bad_packet = APU_BAD_PACKET.load(Relaxed),
++                            "apu watchdog: THE TITLE IS NOT CALLING THE APU (audio thread blocked outside it)"
++                        );
++                    } else {
++                        if quiet > 0 {
++                            tracing::warn!(
++                                was_silent_secs = quiet * 2,
++                                polls_now = dp,
++                                decoded_now = dd,
++                                "apu watchdog: the title resumed"
++                            );
++                        }
++                        quiet = 0;
++                        tracing::info!(
++                            polls_per_tick = dp,
++                            decoded_per_tick = dd,
++                            frames = APU_FRAMES.load(Relaxed),
++                            bad_packet = APU_BAD_PACKET.load(Relaxed),
++                            bad_arg = APU_BAD_ARG.load(Relaxed),
++                            backlog_empty_dequeues = APU_EMPTY_DEQUEUE.load(Relaxed),
++                            "apu watchdog: alive"
++                        );
++                    }
++                    last_polls = polls;
++                    last_dec = decoded;
++                }
++            });
++    });
++}
++
  pub extern "system" fn XApuEnqueueCommand(
      handle: *mut Connection,
      command: *const CommandId,
-@@ -323,6 +350,16 @@
+@@ -323,6 +425,16 @@
          return INVALID_STREAM;
      }
      if state.queued[stream] >= connection.per_stream {
@@ -58,7 +135,7 @@
          return QUEUE_FULL;
      }
      let mut result = ApuResult {
-@@ -369,8 +406,32 @@
+@@ -369,8 +481,50 @@
              // SAFETY: a process command is this struct.
              let command = unsafe { command.cast::<Process>().read_unaligned() };
              match decoder {
@@ -66,6 +143,20 @@
 -                None => result.error = INVALID_STREAM,
 +                Some(d) => {
 +                    process(d, connection.options, &command, &mut result);
++                    match result.error {
++                        BAD_PACKET => {
++                            APU_BAD_PACKET.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++                        }
++                        E_INVALIDARG => {
++                            APU_BAD_ARG.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++                        }
++                        _ => {
++                            APU_FRAMES.fetch_add(
++                                u64::from(result.frames),
++                                std::sync::atomic::Ordering::Relaxed,
++                            );
++                        }
++                    }
 +                    let done = APU_DECODED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
 +                    if done % 2000 == 0 {
 +                        tracing::info!(
@@ -74,6 +165,10 @@
 +                                APU_QUEUE_FULL.load(std::sync::atomic::Ordering::Relaxed),
 +                            no_decoder =
 +                                APU_NO_DECODER.load(std::sync::atomic::Ordering::Relaxed),
++                            bad_packet =
++                                APU_BAD_PACKET.load(std::sync::atomic::Ordering::Relaxed),
++                            bad_arg = APU_BAD_ARG.load(std::sync::atomic::Ordering::Relaxed),
++                            frames = APU_FRAMES.load(std::sync::atomic::Ordering::Relaxed),
 +                            "audio decoder: progress"
 +                        );
 +                    }
@@ -93,7 +188,7 @@
              }
          }
          _ => return INVALID_COMMAND,
-@@ -449,11 +510,34 @@
+@@ -449,11 +603,34 @@
      };
      let mut state = lock(&connection);
      let Some(result) = state.results.pop_front() else {
@@ -128,7 +223,7 @@
      // SAFETY: the title passes room for one result.
      unsafe { out.write_unaligned(result) };
      S_OK
-@@ -464,6 +548,17 @@
+@@ -464,6 +641,17 @@
          return 0;
      };
      let state = lock(&connection);
