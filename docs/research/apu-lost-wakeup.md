@@ -181,3 +181,19 @@ Also fixed: the stall analyser only detected gaps *between* two progress lines,
 so a stall that runs into the end of the log -- the common case when the game
 is closed soon after the cut -- was invisible to it. It now also reports a
 trailing stall measured against the log's last timestamp.
+
+
+## Run 6 had two stalls, not one
+
+Re-running the analyser over the archived run 6 log with trailing-stall
+detection:
+
+```
+STALL 23:52:53 -> 23:54:15    82 s, then +2000 decodes   (recovered)
+STALL 23:54:27 -> 23:55:45    78 s, +0 decodes          (ran into the close)
+```
+
+So within one session the Opus path stalled, recovered for ~12 s, and stalled
+again until the game was closed. Whatever blocks it is not a one-off and does
+not clear on its own after the first recovery. (No poll verdict from this run
+either -- the binary predates the counter.)
