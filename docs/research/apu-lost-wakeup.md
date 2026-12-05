@@ -154,3 +154,30 @@ Also worth recording: mandy's own `docs/runtime_imports.md:250-254` documents
 that this title's audio code has a lock-holding failure path (measured there for
 a missing endpoint: "the audio engine never mixes, a main-thread command buffer
 fills up"). A WASAPI call that blocks mid-session would stall the same mixer.
+
+
+---
+
+# Run 7 (poll counter in): inconclusive, by timing
+
+The poll heartbeat fires every 2,000 `XApuGetResultCount` calls, which at the
+measured ~180 polls/s is one line per ~11 s. Run 7:
+
+```
+23:59:38  last decode progress line   (decoded=20000)
+23:59:39  last poll heartbeat         (polls=18000 decoded=20507)
+23:59:45  last log line of any kind   -- the user closed the game
+```
+
+Decoding did stop at ~23:59:39: at 500/s the `decoded=22000` line was due by
+~23:59:43 and never came. But the window between the stall and the close is
+~6 s, shorter than one heartbeat, so there is **no poll sample inside the
+stall** and the alive-vs-blocked question is unanswered.
+
+**What the next run needs:** keep playing for at least **20 s after the music
+dies** before closing. Two heartbeats inside the silence settle it either way.
+
+Also fixed: the stall analyser only detected gaps *between* two progress lines,
+so a stall that runs into the end of the log -- the common case when the game
+is closed soon after the cut -- was invisible to it. It now also reports a
+trailing stall measured against the log's last timestamp.
