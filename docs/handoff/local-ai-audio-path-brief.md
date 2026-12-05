@@ -112,3 +112,81 @@ likely a state-transition bookkeeping function. Worth decompiling.
 For each question: the function address, a short decompilation, the caller
 chain, and the specific condition or comparison involved. Precision beats
 coverage -- question 3 alone, answered properly, probably closes the bug.
+
+---
+
+# Addendum 2026-12-05: call sites found, and a coverage gap in `full_disasm/`
+
+## Audio import call sites recovered by RIP resolution
+
+`full_disasm/` renders indirect calls as `call qword ptr [rip + disp]` without
+resolving the target. `FF 15 disp32` is 6 bytes, so
+`target = instruction_address + 6 + disp`. Resolving all 2,457 such calls
+against the audio IAT slots gives:
+
+| import | sites | addresses |
+|---|---|---|
+| `XDspDisconnect` | 5 | `0x1428C7612`, `0x1441D3ED7`, `0x1441E331C`, `0x1441E6AA4`, `0x1458AB26E` |
+| `XDspDeactivate` | 3 | `0x1428C75EC`, `0x1441E69C2`, `0x1441E6A29` |
+| `XDspSubmitCommand` | 2 | `0x1441E30A0`, `0x1458AB248` |
+| `XDspConnectWithMaximumStreamLimit` | 1 | `0x1428C765F` |
+| `ApuIsVirtualAddressValid` | 1 | `0x1443AD810` |
+| `AcpHalAllocateShapeContexts` | 1 | `0x1443AEA6F` |
+
+Note the clustering: `0x1441E3xxx`/`0x1441E6xxx` holds the DSP submit and
+teardown together, and `0x1458AB2xx` has a second submit+disconnect pair. Those
+two regions are the DSP driver. `0x1428C7xxx` is the connect/activate side.
+
+**No `XApuEnqueueCommand` or `XApuGetResultCount` site resolved** -- see below
+for why that is a tooling artifact, not an absence.
+
+## `full_disasm/` is NOT complete, despite the summary's "✅ COMPLETE"
+
+Measured 2026-12-05:
+
+| problem | detail |
+|---|---|
+| a whole chunk missing | **23 files, not 24** -- `text_0009_0x142401000.asm` does not exist (4 MB of `.text`) |
+| chunk 0 essentially empty | `text_0000` has **16 instructions**; its range `0x140001000-0x140401000` should hold ~1.1 M |
+| four more near-empty | `text_0012`: 4, `text_0013`: 2, `text_0021`: 3, `text_0023`: 1 instruction |
+| total shortfall | **20,201,913 decoded** vs the summary's claimed **21,611,985** -- **6.5% missing** |
+
+The cause is linear-sweep desync: once the sweep hits data or an invalid
+opcode, instruction boundaries shift and real function starts are skipped. The
+evidence is direct -- **both APU functions Ghidra already decompiled are absent
+from the raw disassembly**:
+
+- `apu_enq1` `0x140048390` -> in chunk 0000, which holds 16 instructions
+- `apu_enq2` `0x144F20900` -> chunk 0019 is populated, but the nearest decoded
+  addresses are `0x144F20003/005/00C/00F` -- the sweep decoded the start of the
+  page and lost alignment before reaching the function
+
+### What follows from this
+
+1. **The six call sites above are real but the set is incomplete.** Any
+   conclusion of the form "X is only called from N places" drawn from
+   `full_disasm/` is unsafe.
+2. **Ghidra is the right tool for question 1**, because recursive descent from
+   entry points does not desync the way a linear sweep does. That is how
+   `apu_enq1`/`apu_enq2` were found in the first place.
+3. **Worth fixing anyway**, and cheaply: re-sweep the five empty/near-empty
+   chunks seeded from known function starts (`function_entries.txt`) rather
+   than from the chunk base, and regenerate the missing `text_0009`. The
+   function-decompilation track does not depend on it, but any future
+   call-site or xref work does.
+4. The summary table should not read "✅ COMPLETE" for this row.
+
+## Recommended priority (from the leonida side)
+
+Not the 10 FAIL retry. Checked against our own indexes: none of the ten appears
+in any hot path, none is in the top-200 by in-degree, and none is in either
+queue file. For scale, of the 14,877 viable+called functions only **42 have
+more than 100 callers** and the **median is 1 caller** -- so the tail of that
+set is big-but-rarely-called code, which is exactly what timed out.
+
+Order:
+1. **Questions 1-3 above** (find the PROCESS site, its thread, and its gate).
+   This closes a reproducible user-visible bug and is well scoped.
+2. **The UMA/memory thread** -- the original goal, and where the frame-time
+   work lives. Open-ended, so it benefits from being second.
+3. The 10 FAIL retry only if it is genuinely free.
