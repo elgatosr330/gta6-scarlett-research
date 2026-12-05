@@ -1,6 +1,10 @@
 # Audio starvation: mandy has half of darner's fix
 
-**Date:** 2026-12-04. **Status:** strong match, test designed, not yet run.
+**Date:** 2026-12-04. **Status: FALSIFIED 2026-12-05.** The mechanism cannot
+operate on this machine: thread priorities are inert under our Wine. The
+asymmetry described below is real in the source but has no effect here. Kept
+because the *structural* observation it led to is still the best explanation we
+have -- see "What survives" at the end.
 
 Found by reviewing how the other ports handle audio.
 
@@ -91,3 +95,70 @@ And the symptom matches the mechanism rather than merely resembling it:
 
 Step 2 is worth running first purely because it costs one play session and no
 build.
+
+
+---
+
+# FALSIFIED: thread priorities do nothing on this machine
+
+Measured 2026-12-05:
+
+```
+ulimit -Se / -He        -> 0 / 0
+/proc/self/limits       -> Max nice priority   0   0
+id -nG                  -> cj wheel video        (NOT @gamemode)
+```
+
+wineserver gates its only `setpriority()` call on `RLIMIT_NICE`: it computes
+`nice_limit = 20 - rlimit_nice` and returns **before** `setpriority` whenever
+`nice_limit >= 0`. With the limit at 0, `nice_limit = 20`, so the call is never
+made. Wine prints *"RLIMIT_NICE is <= 20, unable to use setpriority safely"* and
+applies nothing.
+
+Consequences -- all of these are no-ops here, and all return success:
+
+- `LEONIDA_HELPER_PRIORITY` (so leonida's helpers are **not** above normal)
+- `LEONIDA_TITLE_PRIORITIES`, `LEONIDA_PROCESS_PRIORITY`
+- darner's `DARNER_XMA_PRIORITY` / `DARNER_HELPER_PRIORITY`
+- larp's `LARP_XMA_PRIORITY`
+- every `SetThreadPriority` in `kernel.rs:429-434`
+
+**So the asymmetry this document is about -- "mandy raises its GPU helpers above
+normal and leaves its XMA decoder at normal" -- does not exist at runtime.**
+Neither side is raised. The #1970 starvation mechanism requires the helpers to
+actually outrank the decoder, and here nothing outranks anything.
+
+This also explains a trap worth remembering: `runtime.rs:294` logs `set=true`
+for `SetPriorityClass` while applying no change. A success return from a Windows
+priority API under Wine means nothing.
+
+To make this family testable at all, `cj` would have to join `@gamemode`
+(`/etc/security/limits.d/10-gamemode.conf`: `@gamemode - nice -10`), re-login,
+and wineserver would have to print *"Using setpriority to control niceness in
+the [-10,10] range"*. Until then, do not spend a playthrough on a priority A/B.
+
+## What survives, and it is the better finding
+
+Stripping the priority story away leaves a **structural** asymmetry that is real
+and that matches our symptom exactly:
+
+| decoder | where it runs |
+|---|---|
+| **Opus** (`apu.rs`) | **inline, on the title's own calling thread** -- `apu.rs:7-9` "We decode each command when it is queued"; `grep spawn apu.rs` returns nothing |
+| **XMA** (`audio.rs`) | on a **dedicated pump thread** -- `audio.rs:687-702` |
+
+If the title's audio thread blocks or loses the CPU, **Opus stops dead while XMA
+keeps playing from its own thread**. That is precisely what we observe: music
+and streamed dialogue stop, one-shot SFX continue.
+
+Note the correction this forces: larp's fix for the same observation is a
+priority knob, which is inert here. A port would have to give Opus a **dedicated
+pump thread**, not raise a priority.
+
+A second candidate from the same review, untested and cheap to test:
+`larp-hle/src/runtime.rs:184-189` notes the title's audio mixer *"sleeps about
+4 ms per 5.3 ms block ... a desktop process waits in 15.6 ms ticks unless it
+asks for finer ones."* leonida does call `timeBeginPeriod(1)`
+(`runtime.rs:246-275`), but **nobody has verified the granularity actually
+achieved under Flatpak Wine**. If `Sleep(1)` returns in 15.6 ms, the mixer runs
+~3x slow.
