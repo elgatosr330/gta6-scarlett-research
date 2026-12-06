@@ -2,8 +2,8 @@
 # focus_scan.py — full-corpus focus-subsystem scanner (DMCA-safe, path-agnostic).
 #
 # Single pass over every decompiled .c file in a corpus dir. For each function it
-# records size + call-graph degree and scores it against five priority areas
-# (audio / cutscene / rendering / memory / fps) using strong API-identifier hits
+# records size + call-graph degree and scores it against all mapped subsystems
+# (the five priority areas plus the remaining major systems) using strong API-identifier hits
 # plus weak string-literal keyword hits. Emits <out>/focus_all.tsv and prints a
 # ranked top-N per area. No decompiled source is stored or printed -- only
 # addresses, sizes, degrees and the literal/API tokens that fired.
@@ -28,6 +28,14 @@ AREA_ID = {
  "rendering":[re.compile(r'ID3D12\w*'), re.compile(r'\bD3D12\w*'), re.compile(r'IDXGI\w*'), re.compile(r'\bDXGI\w*')],
  "memory":   [re.compile(r'XMem\w*'), re.compile(r'\bVirtualAlloc\w*'), re.compile(r'\bHeapAlloc\w*'), re.compile(r'\bVirtualDecommit\w*')],
  "fps":      [],
+ "networking":[re.compile(r'XNet\w*'), re.compile(r'\bWSA\w*')],
+ "ui_scripting":[re.compile(r'\bIDWrite\w*'), re.compile(r'\bDirectWrite\w*')],
+ "animation":[],
+ "physics":  [],
+ "ai_gameplay":[],
+ "vehicles": [],
+ "weapons":  [],
+ "world_streaming":[],
 }
 AREA_STR = {
  "audio":    ["audio","sound","voice","mixer","sample","waveform","frequency","channel","speaker","reverb","dsp","loudness","attenuat"],
@@ -35,6 +43,14 @@ AREA_STR = {
  "rendering":["shader","texture","render","draw","viewport","depth","stencil","raytrace","bvh","cull","taa","denoise","upscale","geometry","mesh","pixel","vertex","light","shadow","postprocess","composite","resolve"],
  "memory":   ["heap","alloc","free","arena","pool","page","commit","reserve","virtual","unified","uma","memory","mmap","decommit","slab"],
  "fps":      ["frame","fps","tick","present","vsync","sleep","timing","budget","frametime","update","60hz","30hz","throttle"],
+ "networking":["network","online","multiplayer","session","lobby","matchmaking","peer","packet","socket","connect","disconnect","bandwidth","latency","spectate","server"],
+ "ui_scripting":["menu","hud","widget","dialog","prompt","tooltip","cursor","keybind","gamepad","controller","button","script","lua","binding"],
+ "animation":["anim","skeleton","bone","joint","blendshape","morph","inversekinematics","pose","skinning","keyframe","timeline","locomotion"],
+ "physics":  ["physic","collision","collider","rigidbody","gravity","velocity","acceleration","impulse","friction","inertia","raycast","broadphase","narrowphase","constraint"],
+ "ai_gameplay":["agent","behavior","behaviortree","blackboard","pathfinding","navmesh","waypoint","utility","perception","patrol","alert","combat","threat","fsm"],
+ "vehicles": ["vehicle","truck","motorcycle","helicopter","wheel","tire","engine","gearbox","transmission","suspension","drivetrain","handling","traction","brake","throttle","steering"],
+ "weapons":  ["weapon","gun","firearm","blade","knife","ammo","bullet","projectile","muzzle","recoil","magazine","reload","ballistic","explosive","grenade","melee"],
+ "world_streaming":["streaming","chunk","tile","cell","sector","region","levelofdetail","popin","popout","frustum","occlusion","persistent","transient"],
 }
 AREAS = list(AREA_ID.keys())
 
@@ -80,13 +96,12 @@ for fn in os.listdir(CORPUS):
         print(f"scanned {nfiles} files...", file=sys.stderr)
 
 with open(os.path.join(OUT, "focus_all.tsv"), "w") as f:
-    f.write("addr\tsize\toutdeg\tindeg\taudio\tcutscene\trendering\tmemory\tfps\tevidence\n")
+    f.write("addr\tsize\toutdeg\tindeg\t" + "\t".join(AREAS) + "\tevidence\n")
     for addr, size, od, idg, sc, ev in rows:
         evs = ";".join(f"{a}:{','.join(ev[a])}" for a in AREAS if ev.get(a))
-        f.write(f"{addr}\t{size}\t{od}\t{idg}\t{sc['audio']}\t{sc['cutscene']}\t{sc['rendering']}\t{sc['memory']}\t{sc['fps']}\t{evs}\n")
+        f.write(f"{addr}\t{size}\t{od}\t{idg}\t" + "\t".join(str(sc[a]) for a in AREAS) + f"\t{evs}\n")
 
 def rank(area, n=25):
-    key = {"audio":4,"cutscene":5,"rendering":6,"memory":7,"fps":8}[area]
     cand = [r for r in rows if r[4][area] > 0]
     cand.sort(key=lambda r: (r[4][area], r[3]+r[2]), reverse=True)
     return cand[:n]
@@ -100,4 +115,9 @@ for a in AREAS:
 
 with open(os.path.join(OUT, "summary.json"), "w") as f:
     json.dump({"files": nfiles, "area_counts": summary}, f, indent=2)
-print(f"\nDONE: {nfiles} files scanned -> {OUT}/focus_all.tsv", file=sys.stderr)
+
+topdump = {a: [ {"addr":"0x"+r[0],"size":r[1],"outdeg":r[2],"indeg":r[3],"score":r[4][a],
+                 "evidence":r[5].get(a,[])} for r in rank(a) ] for a in AREAS }
+with open(os.path.join(OUT, "focus_top.json"), "w") as f:
+    json.dump(topdump, f, indent=2)
+print(f"\nDONE: {nfiles} files scanned -> {OUT}/focus_all.tsv (+ focus_top.json)", file=sys.stderr)

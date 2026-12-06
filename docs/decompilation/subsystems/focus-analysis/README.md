@@ -36,6 +36,7 @@ per the DMCA guardrail that derived indexes stay local; only these distilled doc
 
 ## Files
 
+- [subsystem-map.md](subsystem-map.md) — **full-game map of all 13 subsystems** (the five above plus networking, ui_scripting, animation, physics, ai_gameplay, vehicles, weapons, world_streaming) + the cross-cutting load-bearing hubs.
 - [memory-xmem.md](memory-xmem.md) — **mission-critical**: the full unified-memory layer and how it maps to the discrete-GPU copy problem.
 - [rendering.md](rendering.md) — 146 registered render features + meshlet / tiled-lighting / RT / culling hubs.
 - [audio.md](audio.md)
