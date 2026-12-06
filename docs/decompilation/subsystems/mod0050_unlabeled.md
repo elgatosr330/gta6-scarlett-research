@@ -1,28 +1,36 @@
 # Module mod0050 — unlabeled
 
-- functions: **17**
-- total bytes (decompiled size): **23,167**
+- functions: **106**
+- total bytes (decompiled size): **0**
 
 ## Top hubs (by call-graph degree)
 
 | entry | size | deg_in | inferred name |
 |---|---|---|---|
-| 0x142c4b9c0 | 716 | 0 | — |
-| 0x142535c00 | 592 | 5 | hub_037 |
-| 0x143041730 | 2688 | 0 | — |
-| 0x142c72810 | 1047 | 0 | — |
-| 0x142c716c0 | 550 | 0 | — |
-| 0x1425347d0 | 547 | 0 | — |
-| 0x142c63aa0 | 592 | 1 | — |
-| 0x1425353c0 | 528 | 1 | — |
-| 0x1433ca440 | 3088 | 0 | — |
-| 0x1430dbd50 | 8224 | 1 | — |
-| 0x143042220 | 784 | 1 | — |
-| 0x142c736c0 | 593 | 1 | — |
-| 0x142c6b7f0 | 649 | 0 | — |
-| 0x142c64000 | 689 | 0 | — |
-| 0x142c61560 | 512 | 0 | — |
-| 0x142c4daa0 | 608 | 1 | — |
-| 0x142c4d4a0 | 760 | 1 | — |
+| 0x141055e90 | 0 | 1 | — |
+| 0x144e89160 | 0 | 1 | — |
+| 0x143ef2b00 | 0 | 4 | — |
+| 0x143ef29a0 | 0 | 4 | — |
+| 0x143ef27b0 | 0 | 4 | — |
+| 0x143ef26d0 | 0 | 4 | — |
+| 0x1455c8650 | 0 | 3 | — |
+| 0x14535e310 | 0 | 3 | — |
+| 0x14535df20 | 0 | 1 | — |
+| 0x14529e820 | 0 | 3 | — |
+| 0x14529e560 | 0 | 1 | — |
+| 0x144e892f0 | 0 | 3 | — |
+| 0x143ef10a0 | 0 | 3 | — |
+| 0x143ef0690 | 0 | 1 | — |
+| 0x143eef3f0 | 0 | 1 | — |
+| 0x143eeef50 | 0 | 1 | — |
+| 0x143eee720 | 0 | 1 | — |
+| 0x143eee2b0 | 0 | 1 | — |
+| 0x143eede30 | 0 | 2 | — |
+| 0x143eedd30 | 0 | 2 | — |
+| 0x143eedce0 | 0 | 2 | — |
+| 0x143eedc90 | 0 | 2 | — |
+| 0x1413106b0 | 0 | 2 | — |
+| 0x1455c7fc0 | 0 | 1 | — |
+| 0x1455c7dc0 | 0 | 2 | — |
 
 > Inferred from call-graph community + string literals. Confidence varies; verify against disassembly before relying on a name.

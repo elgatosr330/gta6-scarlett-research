@@ -45,7 +45,7 @@ python3 tools/decomp_analyze.py name    --corpus <corpus_dir>
 python3 tools/decomp_analyze.py docs    --corpus <corpus_dir> --out docs/decompilation/subsystems
 ```
 
-## Status: PRELIMINARY
+## Status: FULL CORPUS
 
 The map currently in this folder was generated from the **viable+called function
 sample (~14.8k functions)** — the subset that is both called and substantial. It is

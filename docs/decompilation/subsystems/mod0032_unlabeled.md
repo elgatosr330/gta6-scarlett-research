@@ -1,36 +1,45 @@
 # Module mod0032 — unlabeled
 
-- functions: **52**
-- total bytes (decompiled size): **91,068**
+- functions: **1099**
+- total bytes (decompiled size): **0**
 
 ## Top hubs (by call-graph degree)
 
 | entry | size | deg_in | inferred name |
 |---|---|---|---|
-| 0x1403854c0 | 624 | 19 | hub_005 |
-| 0x1406d2e80 | 624 | 5 | hub_028 |
-| 0x144662d00 | 730 | 0 | — |
-| 0x144662a10 | 615 | 0 | — |
-| 0x14378b350 | 1248 | 5 | hub_040 |
-| 0x143b83850 | 531 | 0 | — |
-| 0x1437c2480 | 18448 | 1 | — |
-| 0x1407f6940 | 1584 | 1 | — |
-| 0x1406d3250 | 880 | 1 | — |
-| 0x140567e60 | 1360 | 0 | — |
-| 0x1437b6160 | 944 | 0 | — |
-| 0x143784ea0 | 2544 | 2 | — |
-| 0x14056a060 | 1664 | 1 | — |
-| 0x1437be570 | 1584 | 2 | — |
-| 0x1437be100 | 1136 | 2 | — |
-| 0x1437bdd90 | 880 | 2 | — |
-| 0x1437af590 | 2384 | 0 | — |
-| 0x14378aff0 | 1216 | 1 | — |
-| 0x141d8d6d0 | 775 | 0 | — |
-| 0x140e89420 | 640 | 0 | — |
-| 0x1407f8720 | 1200 | 1 | — |
-| 0x1407f8050 | 1744 | 1 | — |
-| 0x140668f60 | 640 | 2 | — |
-| 0x1405e28b0 | 1616 | 0 | — |
-| 0x14056acb0 | 2096 | 1 | — |
+| 0x140301860 | 0 | 366 | — |
+| 0x145744e50 | 0 | 57 | — |
+| 0x140ee4d50 | 0 | 50 | — |
+| 0x14101b450 | 0 | 38 | — |
+| 0x14559bbc0 | 0 | 33 | — |
+| 0x1452e25d0 | 0 | 1 | — |
+| 0x1403fcd10 | 0 | 25 | — |
+| 0x1403fa5c0 | 0 | 23 | — |
+| 0x1441fafe0 | 0 | 20 | — |
+| 0x14209c030 | 0 | 1 | — |
+| 0x1401ae630 | 0 | 19 | — |
+| 0x143b88410 | 0 | 15 | — |
+| 0x1417c51c0 | 0 | 16 | — |
+| 0x145071380 | 0 | 13 | — |
+| 0x144eaa940 | 0 | 8 | — |
+| 0x14087fda0 | 0 | 1 | — |
+| 0x140358990 | 0 | 13 | — |
+| 0x1438d23e0 | 0 | 1 | — |
+| 0x14130b590 | 0 | 14 | — |
+| 0x1453ba9a0 | 0 | 13 | — |
+| 0x143b88af0 | 0 | 1 | — |
+| 0x1401b24f0 | 0 | 2 | — |
+| 0x1401b17f0 | 0 | 1 | — |
+| 0x1401ae240 | 0 | 1 | — |
+| 0x1401ad920 | 0 | 1 | — |
+
+## Notable string-anchored functions
+
+| entry | inferred name | size |
+|---|---|---|
+| 0x1456d7240 | unlabeled_common_data_ai_vehicleai_parking | 0 |
+| 0x1456d7470 | unlabeled_common_data_ai_vehicleai_parking | 0 |
+| 0x1456d74c0 | unlabeled_common_data_ai_vehicleai_parking | 0 |
+| 0x1458f3b30 | unlabeled_4d_2d_2d_2d_2d_2d_3d | 0 |
 
 > Inferred from call-graph community + string literals. Confidence varies; verify against disassembly before relying on a name.
