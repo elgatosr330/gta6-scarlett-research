@@ -1,5 +1,13 @@
 # Decompilation brief: the title's audio submission path
 
+> **STATUS 2026-12-05: questions 1-3 are ANSWERED.** The full decompile
+> completed (364,127 functions, 100% of `.text`) and the submission path was
+> recovered from it. **Do not re-run this investigation.** The answers and the
+> remaining open question are in
+> [opus-stall-slot-pool-mechanism.md](../research/opus-stall-slot-pool-mechanism.md).
+> A short summary is at the bottom of this file. Questions 4 and 5 remain open
+> and are still worth doing.
+
 **For:** the local decompilation AI. **Written:** 2026-12-05.
 **Why:** a reproducible audio failure that runtime instrumentation has narrowed
 as far as it can from the leonida side. The remaining questions are all about
@@ -190,3 +198,63 @@ Order:
 2. **The UMA/memory thread** -- the original goal, and where the frame-time
    work lives. Open-ended, so it benefits from being second.
 3. The 10 FAIL retry only if it is genuinely free.
+
+
+---
+
+# ANSWERED 2026-12-05 — summary
+
+Recovered by grepping the completed `work/decomp_full/` corpus by import name.
+
+**Q1 (where is PROCESS enqueued):** `0x144f20ad0` — writes `kind=3`,
+`frame_count=0x3c0` (960 = 20 ms @ 48 kHz). Its only caller is `0x144f20990`.
+
+**Q2 (what thread):** still open in the strict sense — the caller chain above
+`0x144f20990` has not been walked to a thread entry point. Worth finishing,
+because leonida decodes Opus **inline on whatever thread calls it**
+(`apu.rs:7-9`, no `spawn` in the file), whereas XMA has its own pump thread
+(`audio.rs:687-702`). That asymmetry is why music dies while footsteps live.
+
+**Q3 (what gates the submission): a 128-entry slot pool.** `0x144f20990` loops
+over pending work and calls the gate `0x144f20a60` per item; on a zero return it
+**breaks and `memmove`s the remainder back to the front** (retained, not
+dropped — hence the flood on recovery). The gate:
+
+```c
+if (slot[stream] == -1) {              // DAT_149ae8c98, stride 0xc
+  head = DAT_149ae8b6a;                // free-list head
+  if (head != 0x80) {                  // 0x80 = 128 = EXHAUSTED
+    DAT_149ae8b6a = freelist[head];    // DAT_149ae8b6c, u16[]
+    slot[stream] = head;  DAT_149ae8c6c--;
+    return 1;                          // OPEN
+  }
+}
+return 0;                              // CLOSED
+```
+
+Slots return **only** via `0x144e64eb0`, called from the drain loop
+(`0x144eaa820/830/840`) on two conditional paths: `result.kind == 5` (RESET)
+with `state == 2`, or `result.kind == 2` (DEACTIVATE). An outer guard skips the
+whole body when `state == 3` and the result is not DEACTIVATE — a one-way trap.
+
+## The most useful thing to label next
+
+Seed these names; they are the whole mechanism:
+
+| address / symbol | suggested name |
+|---|---|
+| `0x144f20990` | `apu_submit_pending_queue` |
+| `0x144f20a60` | `apu_slot_acquire` (the gate) |
+| `0x144f20ad0` | `apu_enqueue_process` |
+| `0x144e64eb0` | `apu_slot_release` |
+| `0x144eaa820/830/840` | `apu_drain_results` |
+| `0x144eaa940` | `apu_set_stream_state` |
+| `0x144eaa970` | `apu_on_deactivate_result` |
+| `DAT_149ae8c98` | `g_apu_slot_by_stream` (stride 0xc) |
+| `DAT_149ae8c90` | `g_apu_state_by_stream` |
+| `DAT_149ae8b6a` | `g_apu_freelist_head` |
+| `DAT_149ae8b6c` | `g_apu_freelist` (u16[128]) |
+| `DAT_149ae8c6c` | `g_apu_free_count` |
+
+**Still worth answering:** Q2's thread chain above `0x144f20990`, and Q5 (the
+WASAPI mixer: `IAudioRenderClient::GetBuffer`/`ReleaseBuffer` and what paces it).
