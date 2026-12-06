@@ -90,10 +90,55 @@ the engine's per-frame CPU profile is: *resolve → alias → swap* references t
 XMem copy cost, see [memory-xmem.md](memory-xmem.md)) — but the decoded packed-handle format and the acquire/release pair
 are exactly what any lifecycle patch must preserve.
 
+## Batch 5 — registry slot replacement, pool teardown, and the global hash map
+
+**`0x1450bc1b0`** (size 668, **in-degree 258**) — **registry slot replacement with lock-free free list.**
+The list-aware sibling of `0x145302dc0`. Registry elements carry embedded doubly-linked-list indices
+(prev/next ushorts at +8/+10, `0xffff` sentinel); this function unlinks the old element (rewiring neighbors,
+including an external holder's back-pointer), clears its presence bit under LOCK, decrements the count field [2],
+and pushes the freed index onto a **lock-free free list** in field [4] — whose upper 32 bits act as an
+epoch/version counter incremented on every pop (ABA protection). It then pops a fresh index (CAS-style retry loop,
+`-2` = empty sentinel), increments the count, sets the presence bit, runs add/remove callbacks when field [3] is
+non-null (`FUN_140189080` / `FUN_14004c030` — constructor/destructor hooks), re-links into the list via
+`FUN_1450cb0c0`, and stores the new index back into the caller's slot. The state bump from entry is released at the
+tail (`FUN_144d9dab0(&DAT_14abbf350)`, paired with `FUN_140004b40`). This is the engine's core *object swap*
+operation: every entity/resource re-binding goes through free-list pop + presence-bit set + list relink.
+
+**`0x14546b690`** (size 339, **in-degree 255**) — **reference-swap primitive, sibling instance.** Structurally
+identical to `0x145302dc0` (batch 4): no-op when unchanged, state bump, release old through the in=508 resolver,
+install new into `DAT_14abbf370` with the `-2` sentinel walk. A second copy of the same acquire/release pattern —
+either a per-object-class duplicate or an inlining artifact; both are on the hot path.
+
+**`0x14591efb0`** (size 234, **in-degree 240**) — **pool teardown / bulk free.** When the pool's secondary buffer
+(field [3]) is live: computes total size as count × stride (`param_1[1] * *(+0xc)`), rounds up to a 64 KB boundary,
+then walks a per-64KB-chunk flag word array and calls `FUN_142216a60` on each marked chunk (per-chunk release),
+frees the rounded total, and releases both backing buffers ([3] and [5]) through an alloc-handle → free pair
+(`FUN_144fc99c0(0,5)` + `FUN_140093420`), zeroing the pool header. Pools are evidently created/destroyed frequently
+(in=240) — consistent with per-streaming-region or per-level memory pools.
+
+**`0x1451ba480`** (size 157, **in-degree 225**) — **per-entity flag marking.** Gated by a flag byte at +0xc8 of the
+caller struct (`& param_2`); resolves an owner object via id at +0x9c (`FUN_1451ba520`), then sets bit `0x20` in a
+byte inside the owner's slot array — indexed by a 6-bit field extracted from +0xd0 (bits [5:0] of an int, ×8 byte
+stride, base at owner+0x50+0x10). Pattern = *"mark entity X's slot Y dirty/active"* on a per-owner 64-slot byte
+array. High call count suggests per-frame per-entity state marking (visibility/dirty/activation class).
+
+**`0x144f1f810`** (size 176, **in-degree 224**) — **global hash-map lookup (MurmurHash3 finish).** The mix is the
+textbook MurmurHash3 finalizer — `(h >> 10 ^ h) * 0x85ebca6b` then `(h >> 13 ^ h) * 0xc22b1f35` (the two constants
+appear negated in the decompile). Bucket = `hash & (size-1)` with a power-of-two table size in `DAT_14ab5d228`,
+16-byte entries at `DAT_14ab5d230`, and **linear probing** on collision. One of the most-called functions in the
+binary resolving through a single global map — an id/hash → 16-byte-record directory (resource or property class).
+
+### Reading of the set (inferred)
+
+Batch 5 completes the registry picture: elements are doubly-linked, allocation is a lock-free epoch-protected free
+list with constructor/destructor callbacks, and pools tear down in 64 KB chunks. The two new cross-cutting structures
+are the **global MurmurHash3 map** (`DAT_14ab5d228`/`DAT_14ab5d230`) — a second load-bearing directory beside the
+presence-bitmap registry — and per-owner 64-slot flag arrays. Still none of this is the discrete-GPU bottleneck;
+it is the native CPU reference/allocation profile any port must keep correct.
+
 ## Method note
 
 Ranked by in-degree among functions not yet documented (size ≥ 150 to skip thunks), from `focus_all.tsv`. The keyword
 score column is empty for all of these (`-`) — confirming they are literal-free and only discoverable by degree. Next
-candidates in the same ranking: `0x1450bc1b0` (size 668, in 258), `0x14546b690` (in 255),
-`0x14591efb0` (in 240), `0x1451ba480` (in 225), `0x144f1f810` (in 224), `0x144fe3470` (in 214),
-`0x144fe0120` (size 991, out 25, in 210).
+candidates in the same ranking: `0x144fe3470` (in 214), `0x144fe0120` (size 991, out 25, in 210),
+`0x145224ba0` (in 200), `0x144f92060` (in 187), `0x144ffa120` (in 178), `0x1450422a0` (size 1181, in 172).
