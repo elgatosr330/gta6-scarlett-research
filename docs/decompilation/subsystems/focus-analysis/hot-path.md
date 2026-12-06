@@ -136,9 +136,60 @@ are the **global MurmurHash3 map** (`DAT_14ab5d228`/`DAT_14ab5d230`) — a secon
 presence-bitmap registry — and per-owner 64-slot flag arrays. Still none of this is the discrete-GPU bottleneck;
 it is the native CPU reference/allocation profile any port must keep correct.
 
+## Batch 6 — entity record resolution, slot reset, fixed-point spatial quantization, typed member scan
+
+**`0x144fe3470`** (size 175, **in-degree 214**) — **per-entity 16-byte record resolver.** Writes a 16-byte
+record to its output. Multi-source lookup for the id at +0x9c of the entity: (a) when the mode flag is 0 and a
+global default object exists (`FUN_1450bb780`), fill from it; (b) otherwise validate the id, read a category byte
+at +0x30, and do a table lookup keyed by {entity high bits | category} → index into one of **32 per-category arrays
+of 16-byte records** (`DAT_14a951468` = pointer array, entries at +8, stride 0x10); (c) fallback to an id-based
+resolver; (d) else zero the output. Pattern = *"get this entity's associated record"* with a category fan-out —
+per-entity state/parameter fetch on a hot path.
+
+**`0x144fe0120`** (size 991, out 25, **in-degree 210**) — **entity-relation predicate (multi-level).** Given two entity
+pointers (ids at +0x9c each), answers *"are these related / the same side?"* through a cascade: (a) an optional
+mode-flagged check (`FUN_144fe0660` with packed flags from the mode/count args); (b) owner identity — resolve entity 1's
+object and test whether its +0xf8 field already points at entity 2; (c) **key comparison** — extract a key from each
+entity (`FUN_1401331f0`) and compare (`FUN_1401337d0`); (d) direct relation probe (`FUN_144fe0b10`); (e) **shared
+group/ancestor** — resolve both ids, walk to +0x128 on each, and test equality of the group object
+(`FUN_144f81f90`); (f) asymmetric checks in both directions (`FUN_144fe05a0`). On any match it returns an encoded tag
+(kind byte 1 | id>>8). Pattern = per-frame pairwise entity queries — *same owner / same crew / same faction* class.
+
+**`0x145224ba0`** (size 245, **in-degree 200**) — **slot hard-reset to a new object.** Companion to batch 4's
+aliasing function (`0x1453c60b0`, which syncs with payload compare): this one *resets*. Sets the slot's flag bytes
+(offset 8 keeps only bit 0x80; offset 12 = old & 0xfe | mode), resolves the packed handle at offset 24 through the
+`DAT_14abbe7c0` sibling registry, and if it doesn't already point at the target re-encodes a fresh packed handle from
+the target's address (bucket byte at +0x30, offset-within-bucket, 10-bit presence tag; `0x1ffff` sentinel for null),
+then zeroes the payload half of the slot.
+
+**`0x144f92060`** (size 273, **in-degree 187**) — **SIMD transform → fixed-point quantize → fractional lerp.**
+Resolves a matrix object from {byte at +7, qword at +8}; if a flag bit (+0x5d & 0x80) is set it diverts to an
+indirect path (`FUN_1433dd9e0`). Otherwise: AVX **3×4 matrix × vector** multiply (rows at +0x40/+0x50/+0x60,
+translation column at +0x70) with a reciprocal-scale correction polynomial against global constants, then
+`vroundps` to integer and a **16.16 fixed-point fractional extraction** (`vpunpckhwd` → `vpsrad 16` →
+`vcvtdq2ps`) used as a lerp factor between the quantized grid value and its neighbor. Net effect: *transform a
+coordinate, snap to an integer grid, interpolate by the sub-grid fraction* — a spatial sampling / grid-quantization
+helper (medium confidence on the exact consumer; structure is unambiguous).
+
+**`0x144ffa120`** (size 238, **in-degree 178**) — **typed member scan with vtable dispatch.** Iterates a container's
+member array (count at +0x570, accessor `FUN_144ffa210`); for each element it checks the **vtable**
+(`*(code**)(elem+0x10) == &LAB_1456b56d0`) — if the element is of one specific class it decodes a packed handle at
++0x18 through the `DAT_14abbe7c0` sibling registry, otherwise it makes a **virtual call** (vtable slot +0x10,
+a get-reference method). Returns the first member whose resolved reference equals the target. Pattern =
+*"find entity X in this group/crew/party"* — membership lookup with per-class resolution.
+
+### Reading of the set (inferred)
+
+Batch 6 shows the sibling registry (`DAT_14abbe7c0`) is used for *reset* and *typed-scan* paths just as the central
+one is for swap/resolve, adds a **multi-level entity-relation predicate** (owner → key → group cascade), a
+**32-category per-entity record table**, and a **fixed-point grid-quantize + lerp** spatial helper. The vtable check in
+`0x144ffa120` is also the first clean evidence of C++ class dispatch inside these literal-free hubs — the registry
+elements are polymorphic objects.
+
 ## Method note
 
 Ranked by in-degree among functions not yet documented (size ≥ 150 to skip thunks), from `focus_all.tsv`. The keyword
 score column is empty for all of these (`-`) — confirming they are literal-free and only discoverable by degree. Next
-candidates in the same ranking: `0x144fe3470` (in 214), `0x144fe0120` (size 991, out 25, in 210),
-`0x145224ba0` (in 200), `0x144f92060` (in 187), `0x144ffa120` (in 178), `0x1450422a0` (size 1181, in 172).
+candidates in the same ranking: `0x144f3e9a0` (size 152, out 4, **in 324** — carried over from the
+original queue), `0x1450422a0` (size 1181, in 172), `0x145338810` (in 161), `0x144fdb460` (size 701, in 149),
+`0x144eb6c10` (size 748, in 146).
