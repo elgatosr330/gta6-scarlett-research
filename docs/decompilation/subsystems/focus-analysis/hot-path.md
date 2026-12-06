@@ -186,10 +186,79 @@ one is for swap/resolve, adds a **multi-level entity-relation predicate** (owner
 `0x144ffa120` is also the first clean evidence of C++ class dispatch inside these literal-free hubs — the registry
 elements are polymorphic objects.
 
+## Batch 7 — three-tier resolver, refcounted hash-registry release, threshold-gated commit, entity teardown, free-slot scan
+
+**`0x144f3e9a0`** (size 152, **in-degree 324**) — **three-tier object resolver with kind validation and global-default fallback.**
+Fetches a global subsystem via `FUN_144da10f0()` (null → return 0). When `param_3 == -1` it resolves directly from the
+subsystem's field +0x658 (`FUN_144f3ea40(*(lVar1+0x658), 0x162)` — id/size constant 0x162 = 354). Otherwise it makes a
+two-stage lookup through `FUN_140558120(param_1, 1)` then `(param_1, 0)`, and each candidate must pass the **kind check**
+`*(int*)(cand+700) == param_3` (offset 700 = 0x2BC — a type/kind discriminator). If neither lookup hits and the caller
+passed "allow default" (`param_2 == '\0'`), it falls back to resolving from a *different* subsystem field (+0x650, same id
+0x162). Returns 0 only when every tier fails. Highest in-degree function in this queue (324) — the engine's workhorse
+"give me object X of kind K, else the default" accessor.
+
+**`0x1450422a0`** (size 1181, **in-degree 172**) — **refcounted release on a hash-table registry (third instance).**
+Reads a packed handle at `param_1+0xc`; sentinel `0x1ffff` → no-op. Bumps state on `DAT_1499fd168`, then operates on the
+header at `DAT_1499fd288`: [0]=count, +16=hash-table base (8-byte slots {handle u32, refcount-index u32}),
++40=presence/refcount array, [5]=array capacity, +48=array base. Lookup is again the **MurmurHash3 finish**
+(`0x85ebca6b` / `0xc22b1f35`) with power-of-two mask and linear probing — same hash family as `0x144f1f810`, but this
+registry is **reference-counted**: on hit it decrements the count at `*(puVar9+10)+idx*4`; when that drops below 2 it runs
+the full release:
+- removes the entry from the hash table with **Robin-Hood relocation** — a do/while loop comparing probe distances and
+  moving entries into earlier slots when a closer one is available (steal-from-long-probes), then stamps `0x1ffff` and
+decrements the count;
+- **swap-remove compaction**: copies the last array element into the freed index and decrements capacity (`puVar9[5]`);
+same for the parallel refcount array (`puVar9[9]`);
+- if the *moved* element carries a live handle, rehashes it (its position changed).
+Net effect: *"release one reference to object X; on last reference, evict from hash table and compact arrays."*
+in=172 → per-frame object-release path.
+
+**`0x145338810`** (size 172, **in-degree 161**) — **SIMD threshold gate → state commit.**
+Broadcasts a global float `DAT_145fc6f70`, ANDs the four u32 inputs (`param_2`) against per-lane mask
+`DAT_145fc6f4c`, then does an AVX greater-than compare (`vcmpps` imm 0x11 = GT) + `vmovmskps`. If **all four** values are
+below the global threshold: sets state byte to 4 at `param_1+2` (low byte of a flags word, `& 0xffffff80 | 4`), and if the
+packed handle at `param_1+5` is valid per the sibling registry `DAT_14abbe7c0` (full presence check: bucket table + tag
+match + full mask) releases it (stamps `0x1ffff`). Then copies 24 bytes from `param_2` into `param_1` (+0/+8/+0xc) and
+zeros `param_1+6`. Pattern = *"when all four metrics are under the global limit, commit new data and drop the old
+reference."* (Inferred: the four floats are per-channel/per-axis metrics — distances, times, or rates.)
+
+**`0x144fdb460`** (size 701, **in-degree 149**) — **full entity teardown / recycle.**
+Calls `FUN_144fdb720(param_1, 0)`; releases the packed handle at +0x60 through sibling registry `DAT_14abbe7c0` (stamps
+sentinel); zeroes state fields +0x40 (16 B), +0x98, +0xb0, **+0xc8** — the same flag byte batch 5's `0x1451ba480` marks,
+confirming this is the same entity type — and +0xe0. If +0xf0 is non-null: bumps state on `DAT_14abbf350`, reads a ushort
+index at +0xe8, resolves the element via presence bitmap, **unlinks from the central registry's embedded doubly-linked
+list** (prev/next at +8/+10 with `0xffff` sentinel — same pattern as batch 5), then:
+- computes slot index = (element offset ÷ stride); **clears the presence bit under LOCK()** (atomic AND-NOT on the bitmap
+  byte);
+- decrements the count (`plVar6[2] -= 1`) under LOCK();
+- **pushes onto a lock-free free list with CAS + ABA counter**: stores the old head into the freed slot, then
+  `if (head == old) head = idx | (old << 32)` — epoch in the upper 32 bits, exactly matching batch 5's free-list structure;
+- invokes a dtor callback (`FUN_140189080`) if one is registered at plVar6[3].
+Final cleanup: clears bit 0 of the byte at +0x110, stamps constant `0x800bf800000` into +0x108 (packed float pair / magic),
+releases +0x100 through a thunk if non-null, zeros +0xfc/+0xf8. This is the **destructor** that pairs with batch 5's
+slot-replacement primitive (`0x1450bc1b0`) — acquire/replace on one side, teardown/recycle on this side.
+
+**`0x144eb6c10`** (size 748, **in-degree 146**) — **memoized first-free-slot scan over a fixed 35-slot pool.**
+Early-out when `*(param_1+0x96) != -1` (result already cached). Otherwise linear-scans shorts at offsets
+0x00, 0x04, …, 0x88 (stride 4 bytes = 35 slots, indices 0..34) for the first `-1` sentinel; uVar1 = that slot index. The
+final else encodes "no free slot" as `0x23` (35): `(param_1[0x88] == -1) ^ 0x23` yields 34 when the last slot is free,
+35 when full. Stores the result into +0x96 so subsequent calls early-out. Pattern = *"lazily find and cache the first
+empty slot in a fixed-size per-object pool (or report 'full')."* in=146 → frequent small-pool allocation.
+
+### Reading of the set (inferred)
+
+Batch 7 closes out the object-lifecycle picture: **resolve** (`0x144f3e9a0`, three-tier with kind check + global
+default), **release** (`0x1450422a0`, refcounted hash registry — third instance, Robin-Hood relocation + swap-remove
+compaction), **commit** (`0x145338810`, SIMD threshold gate that swaps data and drops the reference), **teardown**
+(`0x144fdb460`, full recycle with atomic presence clear + ABA-protected free-list push + dtor callback), and **slot
+allocation** (`0x144eb6c10`, memoized scan of a 35-slot pool). The per-frame CPU profile is now consistent across all seven
+batches: resolve → alias → refcount swap/release through presence-bitmap tables, with SIMD math and hash-map lookups
+interleaved. None of this is the discrete-GPU FPS bottleneck (that remains leonida's XMem copy cost — see memory-xmem.md);
+it is the native CPU reference/allocation profile any port must keep correct.
+
 ## Method note
 
 Ranked by in-degree among functions not yet documented (size ≥ 150 to skip thunks), from `focus_all.tsv`. The keyword
 score column is empty for all of these (`-`) — confirming they are literal-free and only discoverable by degree. Next
-candidates in the same ranking: `0x144f3e9a0` (size 152, out 4, **in 324** — carried over from the
-original queue), `0x1450422a0` (size 1181, in 172), `0x145338810` (in 161), `0x144fdb460` (size 701, in 149),
-`0x144eb6c10` (size 748, in 146).
+candidates in the same ranking: `0x144e25cf0` (size 312, out 3, **in 143**), `0x1452444e0` (size 179, in 142),
+`0x144fdafd0` (size 415, in 137), `0x144e2d0f0` (size 507, in 135), `0x145024b40` (size 213, in 132).
