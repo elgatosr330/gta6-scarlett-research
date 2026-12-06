@@ -338,9 +338,67 @@ Takes a candidate object (`param_1`) plus two mode flags. Resolves it by its **+
 
 Batch 9 completes the **central-registry lifecycle**: `0x144fdb1c0` is the full acquire/release slot swap (free-list pop/push with ABA counters, presence-bit atomics, ctor/dtor callbacks, list relink) — the missing counterpart to batch 5's replacement and batch 7's teardown. The rest add a **priority-fallback resource lookup**, a **bulk-push container grow** with small-buffer optimization, an **active-entity getter** with a four-key fallback chain, and a **candidate validator** that cross-checks related entities. Together with batches 4–8 the per-frame CPU profile is now: resolve (multi-tier) → validate → swap/recycle through the central registry → vector/curve math → event dispatch.
 
+## Batch 10 — reverse slot lookup, subsystem bootstrap, entity identity test, find-by-ID dispatch, dual-source vector selector
+
+**`0x1450e1d80`** (size 153, **in-degree 123**) — **reverse slot lookup in a small handle array.**
+param_1 is an array header: signed count at +2, u32 packed handles from +0x44. Scans each entry: sentinel
+`0x1ffff` → returns the current index when param_2 == 0 (first empty slot), otherwise skips it. Valid handles are
+validated against a sibling-registry table `DAT_14abb6918[5]`: stored tag at `(handle & 0x1ffff) * 4`, bucket-bit
+compare (`& 0x7fe0000` against the handle's bits) plus presence-mask check (`~tag & mask == 0`). If valid, computes the
+object address `*DAT_14abb6918 + (handle & 0x1ffff) * DAT_14abb6918[1]` and compares it to param_2; on match returns
+the slot index. Returns `0xffffffff` when absent. Pattern = *"which slot in this small handle list holds object X"
+(or the first empty slot for X == null)* — the inverse of batch 9's active-entity getter, on a **third** table instance
+(`DAT_14abb6918`, distinct from `DAT_14abbe7c0` and `DAT_14abbf370`). in=123 → per-frame entity membership test.
+
+**`0x144f413e0`** (size 238, out 3, **in-degree 117**) — **one-shot subsystem bootstrap.**
+Body: `FUN_144f414d0(local_148)` fills a 264-byte stack record; then a no-arg global init call `FUN_1400b47e0()`;
+then, if the recovered in-stack pointer is non-null, writes 0 through it — clearing an out-param/flag. Most of the
+238 bytes are prologue plus record construction. Pattern = *"build a local descriptor, register with the global
+subsystem, clear the pending flag."* Inferred: one-shot setup invoked from many sites (in=117) that must run before
+the subsystem's use.
+
+**`0x1451ab600`** (size 320, **in-degree 116**) — **entity identity test with positional tolerance.**
+Takes two entity references (packed handle at +8 of the field each param points through) and an epsilon float.
+Resolves both handles through sibling registry `DAT_14abbe7c0` (same table as batch 9's typed scan: bucket =
+handle>>11 & 0x1f, index = handle & 0x1ffff, presence + bucket tag validation). If both resolve to the same object
+address (including both invalid → equal): SIMD `|A_i - B_i| < eps` on all four lanes of the first 16 bytes, plus
+low-7-bit equality of a flag field at +16 (`(a ^ b) & 0x7f == 0`) and int equality at +48. On pass returns the packed
+tag `CONCAT31((field+52)>>8, (A[+52] == B[+52]))` — the encoded-tag return convention (kind byte | id>>8) seen in
+earlier batches; otherwise 0. Pattern = *"are these two references the same entity within epsilon, with matching
+variant/type?"* Inferred: dedup/coalescing predicate for identical entities.
+
+**`0x145014060`** (size 355, out 5, **in-degree 115**) — **find-by-ID member lookup + virtual dispatch.**
+param_1 is a container: u32 count at +4, pointer array at +8. Iterates entries; each entry points to an object whose
+first qword is a function pointer (Ghidra devirtualizes three known targets `FUN_1450141d0`); calls it with no args
+and breaks when the return equals param_2 — *find member by ID*. If not found (iterator at end) returns 0. Otherwise
+takes the found object, reads vtable slot +0x38 (slot 7), devirtualizes against `FUN_14014bdf0` / `FUN_14014bf00` /
+`FUN_14014c1a0`, and calls `obj->vtable[7](obj, param_3)`. Pattern = *"container::find(id) → item->handle(data)"* —
+two-stage virtual dispatch with the same devirtualization fast-path pattern as batch 8's event dispatch.
+
+**`0x144ec37c0`** (size 243, out 3, **in-degree 114**) — **dual-source vector selector with shared threshold gate.**
+Starts from a base value `FUN_144f2b0e0()`; if global source A (`DAT_14ab74ce0`, active-flag byte at +0x24, scalar
+`DAT_14ab74cc0` > 0) is valid: fetches a 16-byte value via `FUN_144daf0b0(&DAT_14ab73c40, ...)` and records the
+scalar. If source B (`DAT_14ab75d90`, same active-flag layout) is also valid AND A's scalar < B's threshold
+`DAT_14ab75d70`: overwrites with B's value — priority to B when A falls below B's bar. Then SIMD validation against
+**the same shared vector-math globals as batches 7 and 8** (`DAT_145fc6f70` threshold, `DAT_145fc6f4c` mask): each
+lane of `(mask & value) < threshold`; if all pass (low-3-bit check), writes the vector to *param_1, else zeroes it.
+Pattern = *"pick between two candidate sources by scalar priority, then gate on the shared validity mask."* Inferred:
+selection between two transform/camera-like sources with a common validation layer — the third appearance of the
+shared SIMD globals (batches 7, 8, now 10).
+
+### Reading of the set (inferred)
+
+Batch 10 extends the registry family: `0x1450e1d80` is the inverse lookup (object → slot index in a small handle
+array), completing the forward/inverse pair with batch 9's getter and introducing a third table instance
+(`DAT_14abb6918`). The set adds an entity-identity predicate with positional tolerance (`0x1451ab600`), a two-stage
+find-by-ID + virtual-dispatch hub (`0x145014060`), a dual-source vector selector reusing the shared SIMD threshold/mask
+globals for the third time (`0x144ec37c0`), and a one-shot bootstrap wrapper (`0x144f413e0`). The per-frame profile is
+unchanged: resolve → validate → dispatch, with vector math gated by the same two globals.
+
 ## Method note
 
 Ranked by in-degree among functions not yet documented (size ≥ 150 to skip thunks), from `focus_all.tsv`. The keyword
 score column is empty for all of these (`-`) — confirming they are literal-free and only discoverable by degree. Next
-candidates in the same ranking: `0x1450e1d80` (size 153, out 1, **in 123**), `0x144f413e0` (size 238, in 117),
-`0x1451ab600` (size 320, in 116), `0x145014060` (size 355, out 5, in 115), `0x144ec37c0` (size 243, in 114).
+candidates in the same ranking: `0x144e8f2f0` (size 209, out 2, **in 114**), `0x144edd090` (size 518, out 12,
+in 110), `0x1452cda60` (size 345, out 4, in 99), `0x1453e9f50` (size 166, in 97), `0x1451d2260` (size 418, out 2,
+in 96).
