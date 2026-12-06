@@ -59,8 +59,22 @@ are hot (touched every frame) vs cold, pin the hot set permanently in VRAM and s
 the `refreshes`/`watches` cost collapses. The telemetry function (`0x1455fde00`) and working-set stats are
 the instrumentation hooks for measuring that split.
 
+## How the unified-memory model is actually established (observed — caller trace)
+
+Tracing *who calls* each XMem API across all 364k functions gives the real picture:
+
+- **`0x141e1cf60`** (size 1677, in-degree 10) is the **UMA setup function**. It gates on a GPU-tier/capability value (`FUN_1455deb88`), computes an arena size of `flags << 0x21` (**N × 2 MB**), then calls **`D3D12ConfigureVirtualMemoryX(config)`** — the Xbox D3D12 extension that makes the GPU's address space *be* the XMem arena. It then reserves **two** VA ranges via `XMemVirtualAlloc` (flags `0x21` and `3`) → a split arena, and wires up TLS + `atexit` cleanup.
+- **`0x14193de10`** (size 1481, in-degree 11) is the **per-resource allocation/binding hub**: it takes a resource struct + descriptor, reserves VA (`XMemVirtualAlloc`) and binds fields at fixed offsets. Eleven callers feed resources into the arena through it.
+- **`XMemTransferMemory` has essentially one real caller** (`0x142215fd0`). The game almost never issues an explicit CPU↔GPU transfer — on UMA it doesn't need to.
+
+### Consequence for the discrete-GPU port (inferred, high confidence)
+
+The game's contract is simple: *"give me one unified arena of size N×2 MB and let the GPU address it in place."* It then allocates resources into that arena (`0x14193de10`) and **never copies** — because on Xbox the copy is free. On a PC with separate VRAM + RAM, there is no such shared arena, so **the entire per-frame copy cost lives inside leonida's emulation of `D3D12ConfigureVirtualMemoryX` / XMem**, not in any patchable game transfer call (there are ~none to patch).
+
+That reframes the optimization: the win is in making the port's arena backing *smart* — pin the hot resource set permanently in VRAM, stop re-mapping/re-copying pages that never leave VRAM, and shrink the working-set churn that forces the ~5 GB/frame refresh seen in the runtime logs. The two levers are (a) the arena size/flags chosen at `0x141e1cf60`, and (b) leonida's page-residency policy for that arena.
+
 ## Next steps (for the optimization thread)
 
-- Trace the callers of `XMemMapPhysicalPages` / `XMemTransferMemory` to enumerate *what* gets mapped/transferred per frame.
-- Cross-reference with the render-target registry (rendering.md) to see which G-buffer/RT resources are XMem-backed and hot.
-- Confirm against leonida's copy stats which of these map to the ~5 GB/frame refresh volume.
+- Read what `FUN_1455deb88()` / `FUN_140075140()` return on this hardware → exact arena size + the two VA-range flags (`0x21` vs `3`) at `0x141e1cf60`.
+- Cross-reference `0x14193de10`'s 11 callers with the render-target registry (rendering.md) to identify which G-buffer/RT resources are XMem-backed and hot.
+- Confirm against leonida's copy stats which arena pages map to the ~5 GB/frame refresh volume; that split is what to pin in VRAM.
