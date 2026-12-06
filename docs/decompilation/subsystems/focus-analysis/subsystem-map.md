@@ -36,7 +36,7 @@ reader, or dispatcher rather than one narrow feature.
 
 | Address | size | deg (in/out) | Spans | Inferred role |
 |---------|-----:|--------------|-------|---------------|
-| `0x145e9d2a0` | 20355 | 1 / **171** | audio, cutscene, world_streaming, networking | **Capability-query mega-function.** Highest out-degree in the binary. Reads platform capability flags (`hasaudio`, `hasscreenplayback`, `hasstreamingvideo/audio`, `serverstring`) — the single "what does this build support" + settings reader everything else consults. |
+| `0x145e9d2a0` | 20355 | 1 / **171** | audio, cutscene, world_streaming, networking, ui_scripting | **Embedded AVM2/ActionScript-3 VM hub.** Highest out-degree in the binary. Holds the AS3 built-in name table (`appendChild`, `callProperty`, `fromCharCode`, `prototype`, `namespace`) *and* the Flash/AVM2 capability properties (`hasaudio`, `hasscreenplayback`, `hasstreamingvideo/audio`, `hastls`, `hasime`). See ui_scripting below. |
 | `0x14374f390` | 6421 | 1 / 17 | rendering, vehicles, weapons | **Draw-pass / render-target registry.** The central `_draw`-suffixed pass dispatcher (`shadtexture_ld`, `visibilitydepth`, `fpweaponreddot`, vehicle glass). Where per-object draw passes are registered and dispatched. |
 | `0x143dc6270` | 960 | 2 / 16 | fps, world_streaming, networking | **Session + region authority.** `sessionticket`/`sessionkey`/`secsuntilexpiration`/`region` — ties the security/session layer to region codes and tile lifetime. Likely anti-cheat/session auth + open-world region gating. |
 | `0x14580f7d0` / `0x1458219b0` | 396 / 298 | 2 / 4, 2 / 3 | audio, physics, vehicles, fps | **Engine/driver settings structs.** Voice budgets, doppler velocity, decode-latency compensation — the config surfaces shared across audio + vehicle + pacing. |
@@ -56,8 +56,22 @@ session tickets and region codes point at session auth / anti-cheat.
 | `0x145bbbc60` | 167 | 2 / 6 | 1 | `networkdefstore` | Network definition store (config). |
 
 ### ui_scripting (42 fns)
-UI = DirectWrite text + contextual action prompts + gamepad input. "Scripting" here is the engine's
-named-script/asset system and ambient-event slots, **not** an external scripting VM.
+UI = DirectWrite text + contextual action prompts + gamepad input — **driven by an embedded ActionScript 3 / AVM2 virtual machine** (see finding below).
+
+> **Notable finding (observed).** The game ships a full **ActionScript 3 / AVM2 (Adobe Flash) scripting VM**.
+> Its string-literal surface is concentrated in a few mega-functions; the bytecode interpreter itself is
+> literal-free and shows up by call-graph degree. Key functions:
+>
+> | Address | size | role |
+> |---------|-----:|------|
+> | `0x145e9d2a0` | 20355 (out=171) | **VM builtin-dispatch hub** — the AS3 built-in name table + AVM2/Flash capability properties. |
+> | `0x145ea23c0` | 8361 (out=74) | Second major VM function; also carries `socket_data` → bridges the VM with data I/O. |
+> | `0x141d64380` | 2163 | VM helper (AS3 namespace URIs). |
+> | `0x145e57da0` | 1237 | **Frame-bracket fn** (see fps) — references AS3, so the per-frame loop drives/updates the script VM. |
+> | `0x144d2e140` / `0x140df0520` / `0x140df0c30` / `0x140d3d8d0` | 1233 / 530 / 559 / 264 | Smaller VM helpers (property access, namespaces). |
+>
+> **Port implication:** menus/prompts/scripted UI run through AVM2 bytecode on the CPU. It is not a direct
+> world-render FPS cost, but it must execute correctly for any UI to work, and scripted behavior routes here.
 
 | Address | size | deg (in/out) | score | evidence | Inferred role |
 |---------|-----:|--------------|------:|----------|---------------|
