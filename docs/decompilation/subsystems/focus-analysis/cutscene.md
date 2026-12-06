@@ -20,6 +20,22 @@ resource/loader layer.
 | `0x1419f23a0` / `0x1439cccf0` | 1915 / 1334 | 1 / 8,6 | Resolve the `movies/` asset directory. |
 | `0x14577f9d0` | 57 | 2 / 3 | `common:/data/movievariations` — variant selection for movies. |
 | `0x142216220` | 104 | 1 / 1 | `-skiptoiis` flag handler (skip-to-intro). |
+| `0x142b8fb20` | 16094 | ? / ~310 | **AnimSceneStore init/registration** — the store that holds animation scenes used by cutscenes *and* gameplay. Highest out-degree in this set (see below). |
+
+### The AnimSceneStore (`0x142b8fb20`, observed)
+
+`FUN_142b8fb20` is a large **initialization/registration** function for the animation-scene store:
+its only string literal is `"AnimSceneStore"`, and it wires ~310 distinct callees into global vtables
+(`_DAT_147bdd*`). The bulk of those callees are a dense cluster of tiny handlers in the `0x142b93a00`–
+`0x142b96c**` range — one per animation-scene type/operation. So this function is the **constructor that
+registers every animation-scene handler**; the actual per-frame work lives in those registered callbacks,
+not here.
+
+- **Role (inferred):** central registry for named animation scenes (character/vehicle cinematic + gameplay
+  sequences). Cutscenes resolve a movie *and* an animation scene; this store is where the animation side lives.
+- **Port implication (inferred):** not a direct FPS lever by itself (it runs once at startup), but it is the
+  map of every animation-scene handler — useful for finding which handlers do CPU work per frame if
+  animation blending ever shows up in profiling. No unified-memory interaction observed here.
 
 ## Architecture summary (inferred)
 
