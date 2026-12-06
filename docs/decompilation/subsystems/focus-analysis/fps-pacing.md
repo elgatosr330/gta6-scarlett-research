@@ -15,6 +15,7 @@ discarded.
 | `0x1443a6420` | 510 | 2 / 17 | **Framebuffer count** (`driversettings_numframebuffers_gen9`) — sets triple/N-buffering depth. |
 | `0x1423c1290` | 308 | 2 / 12 | **FPS counter asset** (`persistent_assets/fps_counter`). |
 | `0x1425a57b0` | 440 | 2 / 14 | **Audio frame timer** (shared with [audio.md](audio.md)) — couples audio clock to the frame loop. |
+| `0x145c0af10` | 2398 | 1 / 47 | **MetaDataStore timer updater** (`updateTimersInOldLocation`) — high-degree hub that refreshes internal timers in a legacy data location. Frame-adjacent (runs on the update tick) but not core pacing; listed so it isn't re-investigated. Low confidence as an FPS lever. |
 
 ## Known false positives (discard)
 

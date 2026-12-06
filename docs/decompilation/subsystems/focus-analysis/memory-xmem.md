@@ -59,6 +59,23 @@ are hot (touched every frame) vs cold, pin the hot set permanently in VRAM and s
 the `refreshes`/`watches` cost collapses. The telemetry function (`0x1455fde00`) and working-set stats are
 the instrumentation hooks for measuring that split.
 
+### The working-set pressure monitor (`0x142474500`, observed)
+
+`FUN_142474500` is the game's own **memory-pressure / working-set telemetry** path — a concrete example of
+how step 4 (evict-under-pressure) is driven:
+
+- Calls `XMemGetWorkingSetStatistics(0x20000001, &stats)` to read a working-set counter.
+- If the delta between two stat fields exceeds **`0x6400000` (~100 MB)**, it snapshots 128 bytes of memory
+  counters (from `DAT_14a9438*`) into an `XMemAlloc(0x80, …)` struct and reports them through a registered
+  callback (`FUN_142474630`), then frees the temp buffer.
+- Gated by a one-shot flag (`DAT_14a943999`) and wrapped in `SetUnhandledExceptionFilter` — i.e. it is a
+  **defensive, non-per-frame** monitor, not a hot loop.
+
+**Port implication (inferred):** the game *queries* working-set stats and thresholds on a ~100 MB delta,
+so it does not poll every frame. The cost risk for a discrete-GPU port is therefore in how leonida
+*implements* `XMemGetWorkingSetStatistics` (does it scan arena/shadow state per call?) rather than in this
+caller. If that query is made cheap, the pressure monitor stays free.
+
 ## How the unified-memory model is actually established (observed — caller trace)
 
 Tracing *who calls* each XMem API across all 364k functions gives the real picture:

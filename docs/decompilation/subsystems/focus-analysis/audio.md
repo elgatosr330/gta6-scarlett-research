@@ -20,6 +20,7 @@ carry no literals. The deep mixing path must be located by call-graph degree fro
 | `0x145cb2b40` / `0x145cb2ce0` | 406 / 469 | 2 / 7 | **Score & speech DSP** (`scoredsp_%d`, `spchdsp_%d`) — music-score and voice processing. |
 | `0x14262fe50` | 796 | 1 / 7 | **Entity voice** (`entvoice`). |
 | `0x1425a4e10` | 119 | 2 / 7 | Loads `%s%saudioconfig.dat` — the audio config asset. |
+| `0x1443ad8b0` | 436 | 1 / 15 | **"Fake Audio Mixer" init (deep-read)** — the software/fallback mixer. Creates an object named `Fake Audio Mixer`, calls `CoInitializeEx`, and **`ApuCreateHeap(size, 0x226e00)`** (the Xbox APU audio heap). This is the mixer that runs when the hardware path is unavailable — i.e. what a PC/Wine port uses. |
 
 ### Audio middleware layout (deep-read of the two settings initializers)
 
