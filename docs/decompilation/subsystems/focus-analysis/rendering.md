@@ -51,6 +51,23 @@ contents. Grouped below (observed names; grouping inferred from naming).
 | `0x140cc1f50` | 1356 | 1 / 17 | **Cascade shadow maps** (`cascadeshadows_rendering`, `shadtexture_wdcascade`). |
 | `0x1415eaf50` | 1259 | 1 / 5 | Screen-space shadow config (`screenshadow%s.raylength/samples min/max`). |
 
+### The full render-pass / material inventory (`0x14374f390`, observed)
+
+`0x14374f390` registers **97 named passes/materials** through the feature registry (`FUN_141adcc20`).
+Categorized, this is the definitive list of what the renderer draws:
+
+- **Deferred G-buffer core:** `deferred`, `deferred2gbuff{,2pass}`, `deferredalphaclip{,accumulation,tint}`, `deferredmirror{,alphaclip,decal,…}`, `deferredpacked`, `deferreduvspace`, `deferredcustom`
+- **Alpha / transparency pre-passes:** `alphaPrepass*` and `alphaTransmission*` (each × decal / spatter / liquid-mask / vehicleglass-backface / vehicleLodGlass)
+- **GPU-driven visibility / culling** *(FPS-relevant)*: `visibilitydepth{,alphaclip}`, `visibilityms{,alphaclip}`, `vxsvisibility`, `portal_prepass_stencil_culling`, plus `posonly` / `depthonly` — the HBC/visibility-buffer + stencil-cull front end that decides what gets lit.
+- **Reflections / water:** `reflectiongbuffer*`, `reflectionparaboloid`, `waterreflection{,alphaclip,tint}`, `resolve_mirror_reprojection`, `resolve_portal_reflection`
+- **Imposters / LOD:** `imposter{,nodiscard,shadow}`, `octaslod{,rez,wind,windrez}` (octree LOD), `vehicleFarAway*`
+- **Vehicle material matrix** *(combinatorial → VRAM/bandwidth)*: `vehicleLiveryOn/Off × DetailMapsOn/Off × NoDeformation` (12+ variants) + `vehiclevariation*`, `propvehicle*`, `vehicleglass_backface`, `vehicleinteriordepthbounds`
+- **Deep surface / grass / trails:** `deepsurface*_uav`, `trailmapSurface`, `trailmapDeformData`, `trailmapProp{Grass,DeepSurface}Flatten`
+- **World-dynamic cascade shadows:** `shadtexture_wdcascade`, `fading_wdcascade`, `topdown_wdcascade`, `wdcascade`
+- **Masks / misc:** `entitymask{,2}`, `blurmask`, `windshieldwipermask`, `puddledetect`, `FPWeaponRedDot{,MotionBlurMask}`, `unlit`, `glow`, `cube`
+
+**Port implication (inferred):** the culling front end (`visibility*` + `portal_prepass_stencil_culling`) is where draw-call reduction happens on a discrete GPU — if leonida's emulation of those visibility passes is slow or falls back to CPU culling, that directly caps FPS. The 12+ vehicle-material variants and multi-pass G-buffer are the main VRAM/bandwidth multipliers.
+
 ## Architecture summary (inferred)
 
 A modern GPU-driven deferred renderer: **HBC/meshlet culling** produces a visibility buffer →
