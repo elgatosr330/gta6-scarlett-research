@@ -256,9 +256,70 @@ batches: resolve → alias → refcount swap/release through presence-bitmap tab
 interleaved. None of this is the discrete-GPU FPS bottleneck (that remains leonida's XMem copy cost — see memory-xmem.md);
 it is the native CPU reference/allocation profile any port must keep correct.
 
+## Batch 8 — indirect-index slot lookup, SIMD vector normalization, reference assignment, scalar curve mapper, vtable event dispatch
+
+**`0x144e25cf0`** (size 312, **in-degree 143**) — **u16 slot lookup with indirect-index remapping chain.**
+Returns `0xffff` for the `0xffffffff` sentinel. Primary path: reads a count at +0x1c4 of the table object
+(`*(param_1+0x170)`); if the index is in range it indexes a **6-byte record array** (base at +0x1c8) — flag byte at
+record offset 4, value u16 at offset 2 — and returns the u16 only when flag bit `4` is set. Out-of-range indices take an
+indirect path: walks a chain of objects (+0x100 → +0x1a0, falling back through +0x468/+0x4a0 → +0x100), bounds-checks
+against a second count at +0x1d4, then **loops `thunk_FUN_144da5a50` remapping the index until it lands in range** —
+param_2 is not always a direct slot but can be an indirect ID that must be translated. A null-table fallback builds a key
+(`FUN_14002cb00`) and looks up through `FUN_14006bb80` on two table fields (+0x20, +0x34). Pattern = *"give me the u16 ID
+stored in slot N (directly, or after indirect remapping); 0xffff if absent."* in=143 → per-frame ID lookup (slot→ID
+class: texture/material/animation indices).
+
+**`0x1452444e0`** (size 179, **in-degree 142**) — **SIMD vector normalization with rsqrt + Newton-Raphson refinement.**
+Takes a float4 (`param_2`); ANDs each lane against mask `DAT_145fc6f4c` and compares greater-than the broadcast global
+`DAT_145fc6f70` — **the same two globals as batch 7's `0x145338810`**, confirming a shared vector-math subsystem with
+global magnitude limits. If all four lanes pass: checks at least one lane is non-negative, squares the lanes,
+`vblendps` + double `vhaddps` → scalar length²; if that is below global limit `DAT_14615b36c`: **`vrsqrtps`** (hardware
+reciprocal-sqrt approximation) refined with one Newton-Raphson step using magic constant `DAT_145fc6f08`
+(`((r·r·len²·C − C)·r + r)`), then scales the original vector → normalized float4 written to `param_1`. Pattern =
+*"normalize this direction/normal if its magnitude is within the global limits."* in=142 → per-frame vector
+normalization.
+
+**`0x144fdafd0`** (size 415, **in-degree 137**) — **reference assignment: copy object handle + payload from source to dest.**
+Resolves the packed handles at `param_2+0x10` and `param_1+0x10` through sibling registry `DAT_14abbe7c0` (full presence
+check). If they differ: when the source resolved to null it stamps sentinel `0x1ffff`; otherwise it **re-encodes a fresh
+packed handle from the resolved pointer** — bucket byte at object +0x30, index = (ptr − base) ÷ stride & 0x1ffff, tag bits
+from the presence array (`& 0x7fe0000 << 5`) — exactly the inverse of batch 4's decode. Then compares the u32 payloads at
++0x14 via `FUN_144fdb170` (typed equality; lives in the same module region as batch 7's teardown) and copies the source
+payload only when changed. Returns `param_1`. Pattern = *"assignment operator for a {handle, payload} slot — point this
+reference at the same object as that one."* in=137 → per-frame reference copying / entity state sync.
+
+**`0x144e2d0f0`** (size 507, **in-degree 135**) — **scalar curve mapper: sign-dependent grid quantization + residual polynomial shaping.**
+Gated on the input float not being NaN/Inf. Broadcasts the scalar; a `vcmpps > 0` select blends between two constant sets
+(**sign-dependent**: positive inputs use one offset/step pair, negative another), then `(x − blended)·k + blended` and
+**`vroundps` (round-to-nearest)** — quantizing x onto a sign-asymmetric grid. The residual `rounded·scale + x` feeds two
+piecewise **polynomial evaluations** (`x²(x²C₃+C₂)+C₁`-shaped chains over ~10 global coefficients), interleaved with
+float-bit extraction tricks: `(uint)f & mask | const`, `vpcmpeqd(x,x)` non-zero tests, int↔float conversions, and `vpand`
+with bit masks — mantissa-bit harvesting for the curve approximation. Net effect: *"map a scalar through a quantized,
+sign-asymmetric piecewise-polynomial curve"* (four lanes at once). Medium confidence on the exact math; structure is
+unambiguous. in=135 → per-frame scalar shaping (easing/grading/loudness-class mapping).
+
+**`0x145024b40`** (size 213, **in-degree 132**) — **vtable-based event dispatch with devirtualization fast path.**
+Reads a handler count at `param_1+0x5c`; for each of the count u32 IDs at +0x60 it indexes the global class table
+`DAT_14ab5d248` to get a vtable, then calls **vtable slot +0x18** with (handler, param_1, param_2, &result) — except when
+the slot points at `FUN_140168fc0`, in which case it calls that directly (**devirtualization**: skip the indirect jump for
+the base implementation). The first handler returning non-zero wins; if none handled it, a default handler
+(`FUN_140169920`) runs. Finally a **virtual call on `param_2` through vtable slot +0x30** delivers the result (skipped when
+the slot is `FUN_144e89130`, again devirtualized). Pattern = *"send event X to object Y: walk its registered handler
+types, first success wins, then notify the payload."* in=132 → per-frame event/message dispatch.
+
+### Reading of the set (inferred)
+
+Batch 8 adds the **vector-math and dispatch** layer on top of batch 7's object lifecycle: a shared SIMD vector subsystem
+with global magnitude limits (`0x1452444e0` normalizes, `0x145338810` gates commits — same two globals), a **scalar
+curve mapper** with sign-asymmetric quantization + polynomial shaping, an **assignment operator** that canonicalizes
+packed handles (the exact inverse of batch 4's decode), an **indirect-index slot lookup** whose out-of-range path remaps
+IDs through a chain, and a **vtable event dispatcher** with devirtualized fast paths. The per-frame CPU picture is now:
+resolve → alias → refcount swap/release → vector/curve math → event dispatch — all through the presence-bitmap registry
+families already mapped.
+
 ## Method note
 
 Ranked by in-degree among functions not yet documented (size ≥ 150 to skip thunks), from `focus_all.tsv`. The keyword
 score column is empty for all of these (`-`) — confirming they are literal-free and only discoverable by degree. Next
-candidates in the same ranking: `0x144e25cf0` (size 312, out 3, **in 143**), `0x1452444e0` (size 179, in 142),
-`0x144fdafd0` (size 415, in 137), `0x144e2d0f0` (size 507, in 135), `0x145024b40` (size 213, in 132).
+candidates in the same ranking: `0x145203960` (size 173, out 3, **in 131**), `0x1451ae770` (size 250, in 126),
+`0x144e587b0` (size 385, out 8, in 123), `0x144fdb1c0` (size 668, in 123), `0x145234970` (size 263, in 123).
