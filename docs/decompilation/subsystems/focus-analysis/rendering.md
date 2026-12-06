@@ -68,6 +68,63 @@ Categorized, this is the definitive list of what the renderer draws:
 
 **Port implication (inferred):** the culling front end (`visibility*` + `portal_prepass_stencil_culling`) is where draw-call reduction happens on a discrete GPU — if leonida's emulation of those visibility passes is slow or falls back to CPU culling, that directly caps FPS. The 12+ vehicle-material variants and multi-pass G-buffer are the main VRAM/bandwidth multipliers.
 
+## Deep-reads: draw-pass binding, GPU culling front-end, per-ped lighting, water sim
+
+Five more hubs read in full this pass. All are one-shot **registration/initialization** functions (they build named
+tables at startup), which makes them a clean map of the renderer's structure — and several expose concrete PC-port levers.
+
+### Draw-pass binding: materials bind to passes by name
+
+The renderer resolves every draw pass through one name→id function (`FUN_1415f2230("<name>")`). Two hubs show how that
+table is populated:
+
+- **`0x1415e2a60`** (size 1516, out 24) — **transparency/decal pass initializer**. Mode-dispatch on a param; the init
+  mode builds a 128-object pool and registers the *base* alpha passes that every transparent material binds to:
+  `draw`, `alphaTransmission_draw`, `alphaTransmissionSpatter_draw`, `alphaPrepass_draw`, `alphaPrepassSpatter_draw`,
+  `decal_draw`, `alphaTransmissiondecal_draw`, `alphaTransmissionSpatterdecal_draw`, `alphaPrepassdecal_draw`,
+  `alphaPrepassSpatterdecal_draw` — then ~25 hashed resource registrations. This is the "generic" side of each
+  material's pass pair.
+- **`0x1457097e0`** (size 2334) — **fire material's pass-binding table**. For the fire family it registers the *variant*
+  side of ~12 pairs, storing {generic, fire} id pairs: `draw`/`fire_draw`, `alphaOit_draw`/`alphaOit_fire_draw`,
+  `alphaTransmission_draw`/`alphaTransmissionfire_draw`, `alphaPrepass*_draw`/`alphaPrepass*fire_draw`,
+  `vehicleglass_backface_draw`/`fire_vehicleglass_backface_draw` (+ its transmission/prepass variants),
+  `ld_draw`/`ldfire_draw`, `shadtexture_ld_draw`/`shadtexture_ldfire_draw`, `wdcascade_draw`/`wdcascadefire_draw`.
+
+**Port implication (inferred):** this is the combinatorial **material × pass matrix** made concrete. Each material family
+(fire, vehicle livery, …) instantiates a full set of alpha/OIT/transmission/prepass/decal/shadow variants. On a discrete
+GPU that multiplies draw calls and per-pass state changes; a PC port can collapse unused variants (e.g. drop the `alphaOit`/
+spatter paths it doesn't need) to cut draw-call overhead.
+
+### GPU-driven culling front-end (`0x145c3bf70`)
+
+**Entity-batch meshlet allocator** (size 711). Allocates the buffers the HBC/meshlet culler writes into: an "Entity batch
+meshlet alloced" buffer plus a **256 KB (`0x40000`)** "Entity batch culled meshlets" buffer, in **two pools**
+(double-buffered). Logs both names via the engine logger. This is where the GPU culler emits its visible-meshlet list
+before the draw pass.
+
+**Port implication (inferred):** these are XMem-backed GPU buffers. On a discrete GPU under leonida, every one of these
+culling buffers that gets staged/copied per frame is pure emulation bandwidth — a direct FPS cost with no game-side patch
+available (the game just allocates; leonida moves the bytes).
+
+### Per-ped / FPS volumetric lighting (`0x1415efd90`)
+
+**Per-character light initializer** (size 3983, out 12). Registers `pedlight`, `pedLight.volumeColor`, `pedFpsLight`,
+`pedFpsLight.volumeColor` and reads ~40 hashed lighting parameters. "volumeColor" = volumetric light color;
+`pedFpsLight` is the light attached to the player/first-person character.
+
+**Port implication (inferred):** per-ped lights feed the tiled/clustered deferred-lighting pass — more live lights = more
+per-tile shader work. Capping the number of simultaneous per-ped lights (or disabling volumetric color) is a concrete
+lighting-cost lever for hitting frame budget on discrete hardware.
+
+### DeepOcean water simulation (`0x141e49230`)
+
+**Water sim + keyframe-variation setup** (size 2310, out 22). Builds the water shader-variant table using the pattern
+`%s_Variation%d_KeyFrame%d_Sim%d` (observed with `DeepOcean`: `DeepOcean_Variation0_KeyFrame0_Sim0..2`, then
+`Variation1…`) and sets up **256×256** simulation grids. Ties rendering (water), animation (keyframes) and FPS (sim cost).
+
+**Port implication (inferred):** the water sim is a per-frame compute/texture-update cost; its grid resolution and the
+number of active Variation/KeyFrame/Sim variants are tunable quality knobs for a PC port.
+
 ## Architecture summary (inferred)
 
 A modern GPU-driven deferred renderer: **HBC/meshlet culling** produces a visibility buffer →

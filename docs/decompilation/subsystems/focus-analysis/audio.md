@@ -21,6 +21,7 @@ carry no literals. The deep mixing path must be located by call-graph degree fro
 | `0x14262fe50` | 796 | 1 / 7 | **Entity voice** (`entvoice`). |
 | `0x1425a4e10` | 119 | 2 / 7 | Loads `%s%saudioconfig.dat` — the audio config asset. |
 | `0x1443ad8b0` | 436 | 1 / 15 | **"Fake Audio Mixer" init (deep-read)** — the software/fallback mixer. Creates an object named `Fake Audio Mixer`, calls `CoInitializeEx`, and **`ApuCreateHeap(size, 0x226e00)`** (the Xbox APU audio heap). This is the mixer that runs when the hardware path is unavailable — i.e. what a PC/Wine port uses. |
+| `0x1425a4eb0` | 757 | 2 / 13 | **Sound-bucket pool initializer (deep-read).** Reads `engineSettings_NumBuckets` (default 24), `NumSoundsPerBucket`, `NumSoundsPerBucketReserved`, `NumRequestedSettingsPerBucket{,Reserved}`; allocates two parallel 184-byte-per-bucket arrays with per-bucket function pointers. The bucketed voice/sound-slot pool that ties audio to memory sizing and vehicle sounds. |
 
 ### Audio middleware layout (deep-read of the two settings initializers)
 
@@ -38,6 +39,12 @@ initializers register its config surface into global structs (`DAT_14aa31c*` / `
 `PhysicalVoiceBudget_Reduced`) — the audio engine ships lower-spec voice-budget tiers for weaker hardware.
 This is a concrete knob: on a PC port, selecting the right tier (not the Xbox default) could cut audio CPU
 cost if it ever shows up in profiling.
+
+**Sound-bucket pool (`0x1425a4eb0`, deep-read):** the mixer organizes simultaneous sounds into *buckets* —
+`engineSettings_NumBuckets` (default 24) buckets, each holding `NumSoundsPerBucket` slots (with a reserved tier).
+Two parallel per-bucket arrays (184 bytes each, one carrying a function pointer) are allocated at startup. This is the
+audio↔memory bridge: bucket count × sounds-per-bucket sets the live-voice pool size. A PC-port knob if audio CPU/memory
+ever shows up in profiling — lower-spec builds can shrink it.
 
 **Port implication (inferred):** these are one-shot config registrations, not per-frame hot loops — so they're
 architecture documentation, not FPS levers. The real mix/DSP cost lives in the literal-free inner loops that
