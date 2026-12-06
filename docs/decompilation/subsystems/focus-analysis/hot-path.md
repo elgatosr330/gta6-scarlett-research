@@ -395,10 +395,71 @@ find-by-ID + virtual-dispatch hub (`0x145014060`), a dual-source vector selector
 globals for the third time (`0x144ec37c0`), and a one-shot bootstrap wrapper (`0x144f413e0`). The per-frame profile is
 unchanged: resolve → validate → dispatch, with vector math gated by the same two globals.
 
+## Batch 11 — TLS bitwise validity gate, entity eligibility evaluator, two-mode state transition, per-thread reciprocal LUT, virtual stream reader
+
+**`0x144e8f2f0`** (size 209, out 2, **in-degree 114**) — **TLS-referenced bitwise validity predicate on a float4.**
+Fetches a descriptor pointer from `FUN_144e8f3d0()` and checks the dynamic-TLS slot (`__dyn_tls_on_demand_init`
+pattern) before reading a global reference float4 through it. Loads the input float4 (*param_2), ANDs each lane
+bitwise against the reference, XORs the low qword pair with constant `DAT_14aad4070`, then ORs in
+`(and_result ^ _DAT_14aad4060)`; returns true if any bit survives. Pattern = *"does this float4 pass a
+bitwise sign/magnitude mask against the thread's reference vector?"* — a value-validity gate (finite/sign-class
+test) expressed in raw bits, with per-thread state via MSVC dynamic TLS. in=114 → frequent input validation.
+
+**`0x144edd090`** (size 518, out 12, **in-degree 110**) — **entity eligibility evaluator with hash-set + bitset membership.**
+param_1 is an entity record (**ID at +0x9c**, matching the known layout). Chains ID → object (`FUN_144f3a1d0`) →
+second-level object (`FUN_144f3a0a0`), reading sub-objects at +0x28 and +0x10. A per-ID flag query
+(`FUN_144e238f0`) selects the path: when clear, a type field `*(lVar3+4) == 8` gates an **open-addressed hash-set
+walk** over global table `DAT_149fefb00` (mask `DAT_149fefaf8`, probe `(i*8+8)>>3 & mask`) for a fixed key, then a
+lookup under constant u32 key `0xa4ca1326` (`FUN_14013dc10`) and a **bit-vector test** into `lVar3+0x18` — *"is this
+entity ID in the global registered bitset?"* A related-entity fetch (`FUN_145234a80`) is cross-validated with
+**batch 9's candidate validator `0x145234970`** (pass = it resolves back to param_1). Final state: type-field checks
+(values 8/4/1) fold into a result byte, two more per-ID queries can force 0, and the return comes from a large
+per-entity record (`FUN_144d9f7c0`, field at +0x1e68): `byte at +0x1c ^ 1`, optionally ANDed with param_2 when char
+at +0x16 is set. Pattern = *"can this entity do X right now?"* — per-frame eligibility gating (in=110).
+
+**`0x1452cda60`** (size 345, out 4, **in-degree 99**) — **two-mode state transition on a u16 flag word.**
+Guard: pointer at +8 non-null and its byte +4 bit 0 clear. Reads the **u16 flag/state word at +0x1e**. Mode A
+(param_4==1): sets bits `0x101` (bits 0+8); with param_3 also sets bit 5 (`0x20`) if unset, else increments a
+saturating counter at +0x1d (cap 0x7f). Mode B: sets bit 0; with param_3 sets `0x21` and **increments a counter on
+param_2 (+0x6c)**, then fires `FUN_144f3cc90(param_2)` when param_2's byte +0x46 has neither of bits 1–2 set and its
+int +0x68 is 0. Both modes: if param_2 is present, the "active" bits (`& 0xc`) are not state 8, `*(param_2+0x48)`
+is non-null, and a per-ID check passes → **`FUN_1404cba90(param_1, param_2)`** pairs the two objects. Returns 1
+immediately when active bits == 8 (terminal), else bit 1 of the flag word. Pattern = *"activate/advance this
+component in one of two modes, keep a counter on its partner, and associate them."* in=99 → frequent per-frame
+state transitions.
+
+**`0x1453e9f50`** (size 166, **in-degree 97**) — **one-shot per-thread reciprocal/rounding LUT build.**
+MSVC thread-local init (`_Init_thread_header`, counter `DAT_1498c13c0`). On first call per thread: takes global
+float `DAT_14615a290`, `vrcpps` (hardware reciprocal), applies a **polynomial Newton-style refinement**
+`((-(r*C) + K) * r + r) * D` with constants `DAT_14615a290`/`DAT_145fc6ed8`/`_DAT_146164aa0..c`, rounds to integer
+(`vroundps`), then assembles a 16-byte TLS record: refined values, one inserted float (`DAT_14616c9a0` at +8 via
+`vinsertps`), and the four rounded reciprocals packed as ints (`vpackssdw`). Stored to `_DAT_1498c13b0`. Pattern =
+*"lazily precompute refined reciprocal + integer-rounded forms of a global constant, cached per thread."* Math
+setup for fast division/quantization; in=97 → many consumers read the TLS record after this init.
+
+**`0x1451d2260`** (size 418, out 2, **in-degree 96**) — **virtual-backed stream reader with window wraparound.**
+param_1 is a stream object: u32 read offset at +4, u32 end/available at +0x24, data base pointer at [2], total
+consumed counter at [3], chunk size at [5], vtable at [0]. Fast path: if the request fits in `[offset, end)` copy it
+(specialized 4-byte and 2-byte copies, else `memcpy`), advance the offset, return. Slow path (wraparound): drain the
+remaining window, reset the offset to end, add the drained amount to total consumed, then **refill through vtable
+slot +0x50** — either a no-destination refill `(obj, [1], base)` that returns a new end, or a direct read
+`(obj, [1], dst, remaining)` into the caller's buffer. Returns -1 on source failure. Pattern = *"read up to N bytes
+from an internal window over a pluggable virtual source, handling wraparound by drain + refill."* Core buffered
+data-ingestion path (in=96).
+
+### Reading of the set (inferred)
+
+Batch 11 adds the **streaming layer** (`0x1451d2260` — windowed reader over a virtual source, the shape any asset
+loader sits on), an **entity eligibility evaluator** that reuses batch 9's validator and adds a global hash-set +
+bitset membership test (`0x144edd090`), a **two-mode component state machine** with partner counters and object
+pairing (`0x1452cda60`), a **per-thread math LUT** built once via TLS init (`0x1453e9f50`), and a **bitwise
+float-validity gate** against thread-referenced masks (`0x144e8f2f0`). The profile extends to: resolve → validate →
+state transition → stream read, with the same entity-ID-at-+0x9c convention holding across batches.
+
 ## Method note
 
 Ranked by in-degree among functions not yet documented (size ≥ 150 to skip thunks), from `focus_all.tsv`. The keyword
 score column is empty for all of these (`-`) — confirming they are literal-free and only discoverable by degree. Next
-candidates in the same ranking: `0x144e8f2f0` (size 209, out 2, **in 114**), `0x144edd090` (size 518, out 12,
-in 110), `0x1452cda60` (size 345, out 4, in 99), `0x1453e9f50` (size 166, in 97), `0x1451d2260` (size 418, out 2,
-in 96).
+candidates in the same ranking: `0x1454793f0` (size 678, out 1, **in 96**), `0x145003f30` (size 401, out 5,
+in 94), `0x1452fe1d0` (size 157, out 2, in 94), `0x145026220` (size 675, out 2, in 92), `0x144e3d5c0` (size 884,
+out 2, in 91).
