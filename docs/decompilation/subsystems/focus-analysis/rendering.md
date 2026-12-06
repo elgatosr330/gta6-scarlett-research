@@ -125,6 +125,46 @@ lighting-cost lever for hitting frame budget on discrete hardware.
 **Port implication (inferred):** the water sim is a per-frame compute/texture-update cost; its grid resolution and the
 number of active Variation/KeyFrame/Sim variants are tunable quality knobs for a PC port.
 
+## Deep-reads: terrain virtual texturing, HUD texture binding, FreezeFrame mode
+
+Three more render-feature initializers read in full. All are one-shot **registry/init** functions that build a named
+sub-system at startup — together they pin down the biggest memory-bandwidth saver (virtual texturing) and the UI/HUD
+resource path.
+
+### Terrain virtual-texturing init (`0x1432860d0`)
+
+**Terrain VT pool/page setup** (size 850, out 14). Resolves the `terrain_virtual_texture` feature through the registry
+(`FUN_141adcc20("terrain_virtual_texture", 0)`) into a global handle, registers ~9 hashed resource/property names,
+then allocates a GPU resource and checks its format against a capability bitmask (a DXGI-format support test), and
+clears a **2 KB (`0x800`)** control block. This is the front end of the terrain virtual-texturing sub-system — the
+page/pool machinery that keeps only resident terrain pages in VRAM.
+
+**Port implication (inferred):** virtual texturing is one of the two systems most entangled with the UMA→discrete
+problem (see [memory-xmem.md](memory-xmem.md)). On Xbox, VT pages live in the shared pool and the GPU reads them in
+place; on a discrete GPU under leonida, every page fault / residency change is a host↔VRAM copy. The 2 KB control block
+and the format-capability check are the game-side surface — but the per-frame page-churn cost lives in leonida's XMem
+emulation, not here. A PC port wins by pinning hot terrain pages and reducing churn, which is a leonida-side policy
+change, not a game patch.
+
+### HUD / UI texture parameter binding (`0x145809fe0`)
+
+**HUD texture initializer** (size 869). Binds ~10 named texture resources to a struct by resolving each through the
+name→id path (`FUN_14047e780` + `FUN_14047e790(handle, &out, <hash>)`) and storing them at fixed offsets
+(`+0x180…+0x1a0`), then reads a float engine setting and scales it by a global. This is the HUD's texture-parameter
+table — the set of UI textures (minimap, radar, overlays) bound for the frame.
+
+**Port implication (inferred):** low FPS leverage on its own (UI is cheap), but it confirms the UI/HUD reuses the same
+name→id resource registry as the 3D renderer — so a single patch point can enumerate every named texture in the game.
+
+### FreezeFrame mode init (`0x141d17140`)
+
+**FreezeFrame feature initializer** (size 695, out 12). Resolves `FreezeFrame` through the registry and stores the
+handle at `param_1+0x118`, plus a small XOR/rolling-decryption loop over a 0x15-byte name blob. "FreezeFrame" is one of
+the registered render *modes* (listed with `ScreenTrail`, `TelescopicSight`, etc.) — a frame-capture/slow-mo style
+effect, **not** a frame-pacing function (the scanner's fps tag is a string match on "freezeframe").
+
+**Port implication (inferred):** negligible FPS cost; documented so the mode list stays complete and it isn't re-read.
+
 ## Architecture summary (inferred)
 
 A modern GPU-driven deferred renderer: **HBC/meshlet culling** produces a visibility buffer →

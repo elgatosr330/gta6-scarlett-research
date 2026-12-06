@@ -90,6 +90,12 @@ The game's contract is simple: *"give me one unified arena of size N×2 MB and l
 
 That reframes the optimization: the win is in making the port's arena backing *smart* — pin the hot resource set permanently in VRAM, stop re-mapping/re-copying pages that never leave VRAM, and shrink the working-set churn that forces the ~5 GB/frame refresh seen in the runtime logs. The two levers are (a) the arena size/flags chosen at `0x141e1cf60`, and (b) leonida's page-residency policy for that arena.
 
+**Concrete game-side surface — terrain virtual texturing (`0x1432860d0`, observed):** the terrain VT pool/page
+initializer (see [rendering.md](rendering.md)) allocates its GPU resource and 2 KB control block through this same arena
+path. Virtual texturing is a prime consumer of page-residency churn: it streams terrain pages in/out of VRAM
+continuously, so on a discrete GPU under leonida it is the leading candidate for the "pin hot pages" policy — the game
+allocates and faults; leonida decides what stays resident.
+
 ## Next steps (for the optimization thread)
 
 - Read what `FUN_1455deb88()` / `FUN_140075140()` return on this hardware → exact arena size + the two VA-range flags (`0x21` vs `3`) at `0x141e1cf60`.
