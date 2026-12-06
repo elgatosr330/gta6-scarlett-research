@@ -165,6 +165,47 @@ effect, **not** a frame-pacing function (the scanner's fps tag is a string match
 
 **Port implication (inferred):** negligible FPS cost; documented so the mode list stays complete and it isn't re-read.
 
+## Deep-reads: VFX transmission table, weapon-sight init + scanner-tag corrections
+
+### The 436-out-call mega-function resolved (`0x145c7cbf0`)
+
+The single largest function in the binary (size **23,286**, out-degree **436**) is a **one-shot
+dispatch-table builder for the VFX transmission (old) sub-system** — not a per-frame hot path. Evidence:
+- `void FUN_145c7cbf0(void)` — no parameters, void return; it writes a large block of globals
+  (`_DAT_14999f1*`…`_DAT_14999f5*`) at entry → classic startup table init.
+- Its only string literal is **`"VFX_TRANSMISSION_OLD"`** — the sub-system it builds (the scanner's
+  "vehicles1" tag was a mis-attribution).
+- The dominant callees are `FUN_144083f70` + `FUN_144083f30`, each called **245× in pairs** — a ~245-entry
+  table where every slot is filled with a {handler, handler} function-pointer pair (e.g.
+  `_DAT_…488 = FUN_144083f70; _DAT_…498 = FUN_144083f30`).
+- The remaining ~200 distinct callees are each called **once** — per-entry sub-initializers at the tail.
+
+**Port implication (inferred):** the "436 out-degree" is table *breadth* (number of VFX transmission cases
+registered), not per-frame call volume. It runs once at startup, so it has negligible FPS cost. Documented to
+close out the highest-degree node in the binary and correct its subsystem tag.
+
+### FPWeaponRedDot sight initializer (`0x1432b5c40`)
+
+**First-person weapon red-dot / iron-sight init** (size 518). Sets up a vtable'd feature struct, then binds two
+draw passes through the name→id resolver: `"FPWeaponRedDot" + "_draw"` → `FUN_1415f2230("FPWeaponRedDot_draw")`
+and `"FPWeaponRedDotMotionBlurMask" + "_draw"`, storing both ids in globals. These are the two weapon-sight passes
+listed in the render-pass inventory.
+
+**Port implication (inferred):** a small overlay pass (cheap on its own), but it confirms weapon sights reuse the
+same name→id pass registry — one more consumer of the material×pass matrix.
+
+### Scanner-tag corrections (two keyword false positives resolved)
+
+Two high-signal functions were mis-attributed by the substring scanner; both are now characterized so they aren't
+re-investigated under the wrong subsystem:
+- **`0x144d28900`** — tagged "clrdsp" (audio+ui) but is a **keyboard keymap / action-table builder**: it fills a
+  struct with function pointers + key-name strings (`"Begin"`, `"Break"`, `"ClrDsp"`, `"Delete"`, `"F1"`, `"F10"`…).
+  "ClrDsp" is a *key action name*, not an audio DSP. → input/UI, not audio.
+- **`0x141d1bbf0`** — tagged "frame/muzzle" (fps) but is a **weapon attachment / part-name validator**: it walks
+  weapon-part slots (`"Frame"`, `"Frame2"`, `"Muzzle"`, `"Accs"`, `"Barrel"`, `"Stock"`, `"Sight"`, `"Trigger"`,
+  `"Under"`, `"Size"`), dedup-checks each against an id array, and validates the name via a lookup. "Frame" is a
+  *weapon frame part*, not a render frame. → weapon-modding game logic, not FPS.
+
 ## Architecture summary (inferred)
 
 A modern GPU-driven deferred renderer: **HBC/meshlet culling** produces a visibility buffer →
