@@ -525,10 +525,81 @@ therefore maps the per-frame camera/transform pipeline: switch current entity �
 build transforms → update view matrix → notify. `0x1452fe1d0` adds the registry-backed value fetch with local
 fallback that feeds it.
 
+## Batch 13 (in-degree 90 → 82)
+
+**`0x144ec0a70`** (size 386, out 2, **in-degree 90**) — **quaternion→matrix transform builder.**
+Reads a 0x30-byte record from an array of stride 0x30 based on `*param_1`: when param_2 == -1 it uses entry #count
+(the u32 at +0x1ec) directly, otherwise it first reads an s16 slot selector from a parallel table
+(`base+0x30+count*0x60+param_2*2`) and falls back to `FUN_144da5ae0` when that is -1. Each record holds a float4 at
++0x30 (quaternion-like V=(x,y,z,w)), two scale floats, and a translation pair. The body expands V into a 4×4 via
+SIMD: the diagonal terms are exactly of the form `1−2(y²+z²)`, `1−2(x²+z²)`, `1−2(x²+y²)` (using constant
+DAT_145fc6ed8 = 1.0f from batches 11/12) and the off-diagonals are of the form `2(xy±zw)`, `2(yz±xw)`,
+`2(xz±yw)` — an unmistakable quaternion→rotation-matrix conversion, with per-axis scale multiplied into each row
+and translation inserted in the final column. Pattern = *"build a rigid-body transform matrix (quaternion +
+non-uniform scale + translation) for slot N."* in=90 → core per-entity transform construction; complements batch 12's
+`0x145026220` (basis-vector form).
+
+**`0x1450975b0`** (size 198, out 9, **in-degree 85**) — **entity-scoped resource/handle resolver.**
+First tries the global context: `FUN_145097680()` → if its +0 is active, fetches the object at +0x10 via
+`FUN_1401d89d0` and resolves by **entity ID at +0x9c** (the confirmed entity-ID offset from batches 6/9/11) through
+`FUN_144eaa5a0`. Fallback: the param object's own field — gated on a predicate (`FUN_1450976b0`) and two flag bytes
+(&8 at +0x12 / +0x9e) of an associated record fetched by the same entity ID, then reads u64 from +0x20 (or via the
+context object's +0x10→+0x20 when byte +0x351 bit 7 is set). The result passes through `FUN_144ef66b0` →
+`FUN_145097710` before returning. Pattern = *"give me this entity's current value for a property, preferring the
+global active context; post-process the handle."* in=85 → widely used getter.
+
+**`0x144eae720`** (size 172, out 4, **in-degree 85**) — **registry-handle validation + object fetch.**
+Validates the packed handle at +0x10 against sibling registry `DAT_14abbe7c0` (the 32-bucket table from batch 5):
+rejects sentinel index 0x1ffff; requires a non-null bucket, the per-slot u32's presence tag (bits [20:11]) matching
+the handle's 10-bit tag, and the slot bit set in the bucket's presence mask. On success dispatches to `FUN_144eae970`
+(main fetch) or `FUN_144eae7e0` (alternate source) depending on a global flag (`FUN_144eae7d0`). Pattern = *"is this
+packed handle still alive? If so, give me the object."* in=85 → read-side twin of batch 9's acquire/release swap and
+batch 12's `0x1452fe1d0`.
+
+**`0x14517acd0`** (size 917, out 1, **in-degree 83**) — **per-thread entity-record sync / dirty-flag diff.**
+param_3 is the bound TLS record from batch 12 (cached pointer at +0x12328, dirty word at +0x12520). It updates three
+caches against a new object param_4: (1) the current-object cache at +0x12330 — on change it clears/sets fixed bit
+sets (`& 0xfffffff37f46ffff` when both caches agree; `|0x480b90000` on unbind, `|0x800000000` otherwise); (2) the
+sub-pointer cache at +0x12328 — diffs four double-dereferenced sub-pointers at object offsets +0x30/+0x38/+0x40/+0x48
+against adjacent flag bytes +0x50..+0x53, producing exactly the same change-mask codes as batch 12's `0x1454793f0`
+(0x1011/0x2022/0x4044/0x8088), plus |0x10000, or the full-dirty mask 0x700001f0ff when the cache was empty; (3) the
+state byte at object +0x1e against cache +0x1237d (the same field batch 12's `0x1452cda60` transitions), setting
+dirty bit 18 conditionally on a second cached byte. Finally it indexes a table of packed u32s (param_1, selected by
+byte param_5) → extracts bits [26:18] + offset param_6 → slot into a 0x18-stride array (param_2), caches the result at
++0x12748, and — when entry flag bit 3 is set — diffs entry byte +9 against cache +0x12368 (dirty bit 25, old value
+saved to +0x12758). Pattern = *"diff a new object into this thread's bound entity record, marking exactly which
+sub-fields changed."* in=83 → write-side twin of `0x1454793f0`; the core of per-frame entity-state propagation.
+
+**`0x1452dfc40`** (size 324, out 6, **in-degree 82**) — **central-registry slot allocation + pairing.**
+The acquire side of `DAT_14abbf370`'s lifecycle: locks the registry (`FUN_140004b40` on DAT_14abbf350, 0x20 bytes
+before the table), releases any previously held slot via teardown `FUN_1452dfd90`, stores the new handle in the owner
+object. For a non-null handle: CAS loop on the ABA counter (plVar4[4], batch 9's scheme — per-slot counter at
+head+stride*index, preserving the global upper half), bumps live count [2], sets the presence-bitmap bit
+([5]+(idx>>3)); if the free list is empty (*plVar4==0) it calls vtable slot 3 (growth path) and bails; otherwise it
+initializes the slot with batch 5's ctor `FUN_14004c030` + element init `FUN_1450cb0c0`. Then **pairing**: reads a u16
+partner ID from handle+8, and if not 0xffff locates the partner's slot via the presence bitmap and writes my slot index
+into the partner's +8 (bidirectional link); finally stores my own slot index in my handle's +8. Pattern = *"allocate a
+live registry slot for this object, ABA-safely pop from the free list, and pair it bidirectionally with its
+partner."* in=82 → core "bind an object to the world" operation; completes the registry lifecycle map (batch 5
+replacement / batch 7 teardown / batch 9 swap / **this: allocation**).
+
+### Reading of the set (inferred)
+
+Batch 13 closes two loops. The transform story is now complete on both sides: `0x144ec0a70` builds per-entity
+rigid-body matrices from quaternion+scale+translation records (the SIMD expansion is textbook quaternion→matrix),
+sitting alongside batch 12's basis-vector builder and view-matrix updater — the full per-frame CPU transform pipeline
+is mapped. The registry story gains its missing piece: `0x1452dfc40` is the allocator for `DAT_14abbf370`, using
+carry-over of exactly the ABA counter, presence bitmap, ctor, and element-init functions documented in batches 5/7/9 —
+plus a bidirectional slot-pairing scheme (u16 at handle+8) not seen before. The remaining three are the plumbing that
+feeds them: an entity-scoped property resolver (`0x1450975b0`, third confirmation of the +0x9c entity-ID offset), a
+packed-handle liveness gate (`0x144eae720`), and the dirty-flag diff engine (`0x14517acd0`) that writes into batch 12's
+bound TLS record using the same 0x1011/0x2022/0x4044/0x8088 sub-pointer codes. None of this is UMA-specific — it is
+the native CPU reference profile any port must keep correct.
+
 ## Method note
 
 Ranked by in-degree among functions not yet documented (size ≥ 150 to skip thunks), from `focus_all.tsv`. The keyword
 score column is empty for all of these (`-`) — confirming they are literal-free and only discoverable by degree. Next
-candidates in the same ranking: `0x144ec0a70` (size 386, out 2, **in 90**), `0x1450975b0` (size 198, out 9,
-in 85), `0x144eae720` (size 172, out 4, in 85), `0x14517acd0` (size 917, out 1, in 83), `0x1452dfc40` (size 324,
-out 6, in 82).
+candidates in the same ranking: `0x1451d17a0` (size 790, out 2, **in 81**), `0x145162240` (size 284, out 1,
+in 79), `0x145072460` (size 4370, out 31, in 78), `0x144f3ef00` (size 200, out 3, in 78), `0x145290d80`
+(size 230, out 2, in 77).
