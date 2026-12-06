@@ -456,10 +456,79 @@ pairing (`0x1452cda60`), a **per-thread math LUT** built once via TLS init (`0x1
 float-validity gate** against thread-referenced masks (`0x144e8f2f0`). The profile extends to: resolve → validate →
 state transition → stream read, with the same entity-ID-at-+0x9c convention holding across batches.
 
+## Batch 12 — slot state sync with dirty flags, TLS current-entity setter, handle fetch with fallback, transform matrix build, view matrix update
+
+**`0x1454793f0`** (size 678, out 1, **in-degree 96**) — **per-slot state sync into an entity record with a dirty-flag word.**
+Computes an index from param_1's table: u32 array at +0xc68 indexed by param_3, 9-bit field (bits
+15–23) extracted, plus param_4. Compares the cached pointer at `param_2+0x12328` against the new one from a second
+array (+0xc78); on change, if the old was null sets flag `0x700001f0ff`, else compares **four sub-pointers**
+(+0x30/+0x38/+0x40/+0x48, each paired with a char at +0x50..+0x53) and ORs in per-slot codes `0x1011`/`0x2022`/
+`0x4044`/`0x8088` (each duplicated across two bytes of the flag word) plus `0x10000`. Stores the new pointer and ORs
+the codes into the **dirty-flag word at +0x12520**. Then walks a 24-byte record array (+0xc70, stride 0x18): its byte
+at +10 is a **field-presence mask** (bits 0–3) gating four scalar copies — char → +0x1236c (flag bit 0x80000),
+u8→s16 → +0x1236e (bit 0x4000), u8→u32 → +0x12368 (bit 0x800000), u8→s16 → +0x12378 (byte +0x12522 |= 0x20) —
+each saving the **old value** into a previous-state area (+0x12748..+0x12758). Pattern = *"diff this slot's state
+into the record: new vs old values plus per-field dirty bits."* The +0x12328/+0x12520 layout matches the entity
+record type used by `0x145003f30` below — a property/animation state block. in=96 → per-frame slot sync.
+
+**`0x145003f30`** (size 401, out 5, **in-degree 94**) — **TLS current-entity setter with change detection.**
+Reads the thread-local pointer at `TLS+0x12b8`, saves the old value, writes param_1 → *set this thread's current
+object* (returns the previous). If non-null: copies byte +0x6cc into TLS +0x10d8; when param_2 is set, runs
+`FUN_144fa2c70(param_1)` and — if global `DAT_148fdc508` is live — three setup passes (`FUN_1450040d0`,
+`FUN_145004200`, `FUN_1450050d0`). Then compares param_1's 24 bytes at +0x718..+0x730 (two SIMD XORs) against the
+record at `TLS+0x12a8` (+0x12338..+0x12350); on difference copies them over and sets/clears **bit 26** of that
+record's flag word at +0x12520 — the same record layout as `0x1454793f0`. Pattern = *"switch this thread's active
+entity, run its setup, mark its cached state block dirty if identity fields changed."* in=94 → frequent per-thread
+context switching.
+
+**`0x1452fe1d0`** (size 157, out 2, **in-degree 94**) — **valid-handle fetch with local fallback copy.**
+Reads the packed handle at +0x1f0 and validates it through sibling registry `DAT_14abbe7c0` (same table as
+batches 9/10: bucket = handle>>11 & 0x1f, index = handle & 0x1ffff, presence-mask + base checks). If invalid —
+sentinel, empty bucket, tag mismatch, **or byte at +0x142 bit 2 set** — copies the local 16-byte value from
++0x210/+0x218 into *param_2. If valid: calls `FUN_144dc3790()` to fill param_2 from the resolved object (Ghidra
+dropped the argument). Pattern = *"give me this entity's 16-byte value (vector); use its live registry entry, else
+the locally cached copy."* in=94 → per-frame transform/vector fetch with graceful fallback.
+
+**`0x145026220`** (size 675, out 2, **in-degree 92**) — **transform matrix construction for an indexed slot.**
+param_1 is a container: base pointer array at [0], count at +0x3b, 48-byte records. For param_2 == -1 it uses the
+record at index = count (a *current* slot); otherwise reads a **s16 index** from a short table and — on -1 — lazily
+resolves via `FUN_144da5ae0`. From the selected record it gathers three float pairs (basis vectors) plus a scale/offset
+pair, then builds the matrix in SIMD: `vshufps` permutations and **cross-product components**
+(`-(w*B) + A*C` patterns) with constant `DAT_145fc6ed8` (= 1.0, the same constant as batch 11's LUT) — an
+orthonormal-basis construction. Output: four 16-byte rows into param_3 (row 3 = the raw basis pair). If a second
+table (`param_1[1]`) is present, a per-axis vector (+4..+12) is **biased by +1.0** and multiplied through the rows
+(per-axis scale), with further shuffles applying a translation from `*pfVar2`. Pattern = *"build this slot's world
+transform: rotation from basis vectors via cross product, then scale (with +1 bias) and translation."* in=92 →
+per-frame per-entity transform construction — the CPU core of the render pipeline.
+
+**`0x144e3d5c0`** (size 884, out 2, **in-degree 91**) — **view/projection matrix rebuild with fan-out copies and entity notification.**
+param_1 is a large matrix object: primary rows at +0x0..+0x30, derived rows at +0x51*16..+0x54*16, cached copies at
++0x24..+0x27 / +0x34..+0x37 / +0x10..+0x13. From source vector param_2 (four floats) and constants `DAT_146159c90`
+(two scale floats) + 1.0, it rebuilds the primary rows in SIMD — including a **float-bit decomposition**
+(`vpunpckhwd` + `vpsrad 0x10` + `vcvtdq2ps`: upper-16-bits-as-int of float lanes). Four more rows at +0x51..+0x54 are
+computed as **linear combinations** of the primary rows using coefficients read from existing entries (+0x5c..+0x5f)
+— dependent-row derivation (view → projection shape). Rows are then fanned out into the cached copy areas; param_3 == 0
+adds one more copy set. Finally a TLS check: **if `*(TLS+0x12b8) == param_1`** — this matrix is the thread's current
+one (same slot as `0x145003f30`) — it notifies the bound record at `TLS+0x12a8` via one of two thunks
+(`thunk_FUN_144e3d960` with three args when byte `TLS+0x972 == 1`, else `thunk_FUN_144e3db30`), and a consistency check
+on counter fields at +0x6c*16 can trigger `FUN_144fa3ae0(param_1)` (rebuild). Pattern = *"recompute the thread's
+current view/projection matrix from its source vector, derive dependent rows, update all cached copies, and tell the
+bound entity record."* in=91 → per-frame camera/view update.
+
+### Reading of the set (inferred)
+
+Batch 12 lands squarely on the **rendering CPU core**: `0x145026220` builds per-slot world transforms (basis +
+cross product + scale/translate) and `0x144e3d5c0` rebuilds the thread's current view/projection matrix with
+fan-out copies — and both are tied to the same TLS *current object* slot (`TLS+0x12b8`) whose bound record
+(`TLS+0x12a8`, layout +0x12328/+0x12520) is exactly what `0x1454793f0` diffs and `0x145003f30` switches. The set
+therefore maps the per-frame camera/transform pipeline: switch current entity → sync slot state with dirty flags →
+build transforms → update view matrix → notify. `0x1452fe1d0` adds the registry-backed value fetch with local
+fallback that feeds it.
+
 ## Method note
 
 Ranked by in-degree among functions not yet documented (size ≥ 150 to skip thunks), from `focus_all.tsv`. The keyword
 score column is empty for all of these (`-`) — confirming they are literal-free and only discoverable by degree. Next
-candidates in the same ranking: `0x1454793f0` (size 678, out 1, **in 96**), `0x145003f30` (size 401, out 5,
-in 94), `0x1452fe1d0` (size 157, out 2, in 94), `0x145026220` (size 675, out 2, in 92), `0x144e3d5c0` (size 884,
-out 2, in 91).
+candidates in the same ranking: `0x144ec0a70` (size 386, out 2, **in 90**), `0x1450975b0` (size 198, out 9,
+in 85), `0x144eae720` (size 172, out 4, in 85), `0x14517acd0` (size 917, out 1, in 83), `0x1452dfc40` (size 324,
+out 6, in 82).
