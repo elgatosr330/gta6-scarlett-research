@@ -656,10 +656,81 @@ TLS+0x12a8 bound record), priority selection among candidates (`0x145162240`'s 0
 the central `DAT_14abbf370`. The +0x9c entity-ID offset is now confirmed four times. None of this is UMA-specific;
 it is the native CPU reference profile any port must keep correct.
 
+## Batch 15 (in-degree 76 → 75)
+
+**`0x144f412b0`** (size 296, out 1, **in-degree 76**) — **SIMD vector-pair transform through a 3×4 matrix.**
+The output is two float4s (`*param_2`, `param_2[1]`), first initialized by broadcasting constants
+DAT_145fc6f50/DAT_145fc6f54 (safe fallback when the sub-object at param_1+0x20 is null). Otherwise: two float4s are
+copied from that sub-object (+0x30/+0x38, +0x40/+0x48) and decomposed into midpoint = (a+b)·DAT_145fc6edc and
+half-diff = (b−a)·DAT_145fc6edc — the constant sits adjacent to batch 13's 1.0f pool entry and the algebra requires
+0.5f (inferred). A 3×4 float matrix is read from param_1+0x40..+0x6c (three rows of four), a packed-s16 offset quad is
+extracted from the record at +0x70 via vpunpckhwd+vpsrad(16)+vcvtdq2ps and scaled by DAT_146159c90, and the base result
+is `M·midpoint + scaled_offset + translation`. A second term applies the shared SIMD mask constant DAT_145fc6f4c
+(batches 7/8/10) as `(float)((uint)f & mask)` — a ±0.0 sign extraction — to sign-weighted half-diff components, and the
+final outputs are `base − sign_term` / `base + sign_term`. Pattern = *"transform a vector pair (held in
+midpoint/half-extent form) through a 3×4 matrix with fixed-point offset, writing both results."* in=76 → per-frame
+position/extent-pair transform; complements the batch 12/13 transform builders. (Note: Ghidra reads the same 16 bytes at
++0x70 both as a float4 translation and as packed s16s — possibly an aliasing of two adjacent fields.)
+
+**`0x14517a290`** (size 432, out 3, **in-degree 76**) — **ring-buffer slot allocator with cursor advance.**
+The state block lives at param_1+0x12698..+0x126dc. Fast path: when a buffer is allocated (+0x126b0) and the cached
+stride (+0x126d8) equals the requested stride (param_3), it advances the index (+0x126dc) by param_2 against capacity
+(+0x126a0) and returns `buffer + stride·old_index`. It maintains a **32-bit arena-offset remap**: low 32 bits of
+(buffer − _DAT_1475df1b8) + DAT_1475df138, stored at +0x126d0. Dirty bookkeeping: when the cached block pointer
+(+0x12420) or cached stride (+0x12538) changes it updates them and sets bit 0x20 in byte **+0x12523 — adjacent to batch
+12's dirty word at +0x12520** — plus writes 1 to +0x12530. Slow path: total bytes = stride·count, rounded up to whole
+elements of a **0x1000 (4 KB) minimum granularity**; allocates via `FUN_14517a440`, frees the old buffer via
+`FUN_144da9f50`, and stores stride & 0xfff into the low 12 bits of u16 +0x126a4 (upper nibble preserved). Pattern =
+*"allocate/advance a per-object ring buffer of fixed-stride slots (4 KB minimum), returning the current slot and
+maintaining the arena-offset remap."* in=76 → frequent per-frame scratch/ring allocation; the +0x12xxx offset family
+matches batch 12's TLS-bound record region.
+
+**`0x1453c08a0`** (size 234, out 6, **in-degree 76**) — **memoized per-thread hash lookup with two-level cache.**
+param_1 is a small cache record: result pointer at +0, cached hash at +8, cached slot value at +0xc. The fast path
+hashes the key's low 32 bits (`FUN_144e66270`); when the cached hash matches and is non-zero it validates against a
+global table `DAT_14ab7f610` indexed by a per-thread slot (TLS record from `FUN_144ddb100(1)`, slot at +0xac), and on
+mismatch invalidates (*param_1 = 0, +0xc = 0xffffffff). The slow path derives the full key from both 32-bit halves via
+`FUN_145213fe0` → `FUN_145213ee0`, looks up/inserts in a per-thread table via `FUN_144dd3550(tls_record, derived_key,
+0x31)`, and caches the result pointer plus the slot index. Returns a packed u32: low byte = found flag, upper bits from
+a key fragment (CONCAT71). Pattern = *"resolve a 64-bit key to an object through a per-thread hash table, with a
+per-call-site two-level cache (hash + global slot validation)."* in=76 → widely used cached key→object resolution.
+
+**`0x145478e80`** (size 246, out 6, **in-degree 76**) — **entity→component resolver with fallback chain.**
+Starts from the entity's ID at **+0x9c (fifth confirmation of the offset)** and fetches a related record via
+`FUN_144dd7540`. Flag-gated chain on that record: bit 0x800 at +0x10 → sub-object from +0x8e8 replaces the entity;
+bit 0x20 → alternate object from +0x898 (else the entity itself). When param_2 is set, it re-resolves by that
+object's own +0x9c ID through a predicate (`FUN_144dd11b0`) and `FUN_144de6230`, accepting the result only if its
+type byte at **+0x30 (batch 6's entity-record type offset)** satisfies `(0x1c >> (type & 0x1f)) & 1` — i.e. type ∈ {2,3}.
+When param_3 == 1 and the resolution changed the object, a final stage fetches via `FUN_144e63d10`; if byte +0xb79
+bit 3 is set it returns `FUN_1450021b0(*(record+0x688))`. Pattern = *"resolve an entity to its active component /
+representation, walking a flag-gated fallback chain (sub-object → alternate → type-set {2,3} override → final
+indirection)."* in=76 → core "give me this entity's current representation" getter.
+
+**`0x144fb42c0`** (size 283, out 6, **in-degree 75**) — **record-chain walk with validation and fallback builder.**
+lVar6 = *param_1 walks a chain of records: if the request context is incomplete (*param_2 == 0, param_2[3] == 0,
+or param_2[4] == 0) or the record's +8 field equals sentinel **−0x7bae06b1**, it simply advances to the next record
+(lVar6 += 0x14). Otherwise it gathers context — `FUN_14502fdc0(param_2)`, a double-deref through param_2[5],
+`FUN_14502fd00(param_2[4])` — reads the record's state code (+0xc) and field +0x24, runs `FUN_14502fd80` with a third
+argument taken from 0 or from `*(u32*)(*plVar4+0x10+4)` (plus a mismatch check bVar8 on plVar4's first two ints), and
+on failure (`cVar3 == 0 && state != 1 && !mismatch`, or `FUN_144fb4770` returning 0) builds a fallback via
+`FUN_144fb43e0(*param_1, param_2[1], uVar5)` where uVar5 comes from plVar4's +0x10. Pattern = *"walk a chain of
+records (sentinel −0x7bae06b1), validate the candidate against the request context, and build a fallback on failure."*
+in=75 → frequent resource/record resolution with validation.
+
+### Reading of the set (inferred)
+
+Batch 15 is almost entirely **resolver plumbing**: a memoized per-thread key→object lookup (`0x1453c08a0`), an
+entity-representation resolver with a flag-gated fallback chain (`0x145478e80` — fifth confirmation of the +0x9c
+ID offset and third use of the +0x30 type byte), and a record-chain walk with validation (`0x144fb42c0`). The other
+two are per-frame workhorses: a SIMD pair transform in midpoint/half-extent form (`0x144f412b0`) and a ring-buffer
+slot allocator (`0x14517a290`) that sets bit 0x20 in the same dirty-byte family as batch 12's +0x12520 word — further
+tying the +0x12xxx offset cluster to one large per-entity state structure. None of it is UMA-specific; it is native
+CPU reference behavior any port must keep correct.
+
 ## Method note
 
 Ranked by in-degree among functions not yet documented (size ≥ 150 to skip thunks), from `focus_all.tsv`. The keyword
 score column is empty for all of these (`-`) — confirming they are literal-free and only discoverable by degree. Next
-candidates in the same ranking: `0x144f412b0` (size 296, out 1, **in 76**), `0x14517a290` (size 432, out 3,
-in 76), `0x1453c08a0` (size 234, out 6, in 76), `0x145478e80` (size 246, out 6, in 76), `0x144fb42c0`
-(size 283, out 6, in 75).
+candidates in the same ranking: `0x1452445a0` (size 245, out 1, **in 74**), `0x145464ab0` (size 205, out 2,
+in 73), `0x1454d6430` (size 342, out 6, in 73), `0x14587b740` (size 247, out 5, in 72), `0x144fa06b0`
+(size 1483, out 12, in 70).
