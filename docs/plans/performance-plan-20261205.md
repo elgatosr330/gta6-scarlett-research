@@ -147,3 +147,34 @@ to paper over a runtime bug would hide it.
 3. Port `stall.rs` + `stacks.rs` — no GPU, ~half a day.
 4. Only then: one measured A/B run per Tier-1 item, using `LEONIDA_AB` so the
    comparison is same-scene and in-run.
+
+## 7. Update 2026-12-07 — two decompile findings that sharpen Tier 1
+
+Both from the finished focus-area labeling; neither needs a game run to act on.
+
+**A. The dominant arena's allocations are one-shot, not per-frame churn.**
+The `(0,5)` general heap (`&DAT_147444b30`, ~1,041 accessor sites) is reached only
+through a get-or-allocate chain — `uma_arena_alloc_guarded` (`0x144fac3c0`) calls a
+context virtual getter first and allocates via `uma_arena_alloc_worker`
+(`0x142219620`, vtable slot `+0x30`) **only when the context has no buffer and a state
+flag at `arena+0x18` is set**. Seven characterized callers are all guarded one-shot
+inits (one allocates a single 24 MB block). Consequence for Tier-1 #2: because these
+buffers are allocated once at startup and then written through stored pointers, a
+**startup-time snapshot** of which regions are CPU-written vs GPU-read-only is feasible —
+long-lived init buffers that go static after setup can be unwatched. The per-frame
+*writers* remain statically opaque (pointer indirection), so attributing the ~5 GB/frame
+of watched traffic to subsystems still needs the runtime probe (§6 #3 / Tier-2).
+See [streaming-refresh-consumers.md](../decompilation/subsystems/focus-analysis/streaming-refresh-consumers.md).
+
+**B. The "buggy cutscene" is a leonida recheck-cadence bug, not a game defect.**
+Run-log evidence: three ~54 KB texture slots (135/129/141) in fixed rotation are
+re-uploaded 140× over a ~64 s intro window with `late=` climbing monotonically 1→149.
+The cutscene video decodes in real time into those slots, but leonida rechecks on a
+render-frame cadence (`LEONIDA_HEAP_RECHECK_EVERY`); at the port's low FPS the recheck
+lags the video clock, so displayed frames are perpetually stale/jumping. Concrete
+leonida-side lever: **per-frame invalidation (or a render-decoupled recheck) for slots
+that advance in real time.** No game patch. See [cutscene.md](../decompilation/subsystems/focus-analysis/cutscene.md).
+
+**Net:** both findings reinforce §1's conclusion — the cost is leonida-side tracking,
+and they each convert a Tier-1/Tier-2 item from "guess which regions" to "here are the
+regions / here is the cadence bug."
