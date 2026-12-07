@@ -242,3 +242,75 @@ Read out of one run:
    **refreshes per flush** should fall; **actual copies** must stay at ~2.4 ms.
    If copies change at all, the predicate dropped a watch that was needed and
    the change must be reverted.
+
+
+---
+
+# Measured 2026-12-07: the byte budget, and a correction to my own estimate
+
+Run with `leonida_hle::modules::xmem=debug`, which logs size/kind/flags for
+every allocation. `kind` carries the answer directly: `0x200000` is
+`MEM_WRITE_WATCH` and `0x40000` is `MEM_RESERVE_PLACEHOLDER`.
+
+| size | kind | flags | watched? |
+|---|---|---|---|
+| 25,769,803,776 | `0x42000` | `0x21` | placeholder — never watched |
+| 25,769,803,776 | `0x42000` | `0x3` | placeholder — never watched |
+| 1,228,931,072 | `0x203000` | `0x183` | **watched** |
+| 2,305,818,624 | `0x203000` | `0x283` | **watched** |
+| 590,348,288 | `0x203000` | `0x183` | **watched** |
+| 624,951,296 | `0x203000` | `0x183` | **watched** |
+| 20,971,520 | `0x3000` | `0x181` | **spared by the fix** |
+| 65,536 | `0x203000` | `0x283` | **watched** |
+| 193,986,560 | `0x42000` | `0x7` | placeholder |
+| 6,538,919,936 | `0x42000` | `0x23` | placeholder |
+| 11,468,800 | `0x203000` | `0x283` | **watched** |
+| 13,631,488 | `0x3000` | `0x181` | **spared by the fix** |
+| 33,554,432 | `0x203000` | `0x283` | **watched** |
+| 2,678,390,784 | `0x42000` | `0x23` | placeholder |
+
+```
+committed + WATCHED       4.47 GiB
+committed + NOT watched   33.0 MiB   <- spared by the predicate fix
+placeholders (never)     56.76 GiB
+```
+
+## Correction: the fix is correct, but small
+
+The site census predicted "14 watched sites -> 7, **half** the watched
+reservations". **By bytes it is 0.7%** — 33.0 MiB of 4.5 GiB. The caveat in
+that section ("this ranks sites by count, not bytes, and sites are not equal")
+turned out to be the whole story, and the measurement should be believed over
+the estimate.
+
+Two specific predictions were also wrong:
+
+- The 20,971,520-byte allocation **is** the 20 MiB `0x145ba6c10` site
+  (`0x1400000` exactly), now `kind=0x3000` with no write-watch. The fix does
+  what it claims.
+- The `0x801` sites (CPU `PAGE_NOACCESS`, GPU read-only) were predicted to be
+  spared. They are **placeholders** (`kind=0x42000`), so neither the old nor the
+  new predicate ever watched them. That part of the gain never existed.
+
+The change stays: it is strictly more correct, costs nothing, and removes a
+watch that can never report a page. It is simply not a performance fix.
+
+## The real target, now quantified
+
+| heap class | protect | watched bytes | allocs |
+|---|---|---|---|
+| cached | `0x22004` | **2.28 GiB** | 3 |
+| **write-combined** | `0x2404` | **2.19 GiB** | 4 |
+
+**The write-combined heap is 49% of all page-watched memory**, and 2.19 GiB of
+it. Finding 3 argued on principle that page-granular dirty tracking is the wrong
+instrument for memory whose pages are dirty by construction — streamed CPU
+writes toward the GPU, where reads are deliberately slow. That argument now has
+a number behind it: **half the tracking burden is on the one heap least suited
+to being tracked.**
+
+This is the same conclusion the frame measurements reach from the other side
+("73% of refreshes already known to copy nothing"), and the same place
+`heapfeed` attacks
+([heapfeed-the-frame-time-target.md](heapfeed-the-frame-time-target.md)).
+Three independent lines of evidence now point at the same 2.19 GiB.
