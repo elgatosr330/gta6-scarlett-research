@@ -11,9 +11,10 @@ addresses, names, sizes, flag/constant words, API/import names only; **no decomp
 no binaries**. Mark each row's confidence: `observed` (read directly from bytes/decompile) or `inferred`
 (role assigned from context).
 
-**Coverage so far:** ~53 functions + ~10 globals across audio(APU), memory(XMem/UMA + paged/WC arena), rendering hubs, and FPS/frame-pacing.
-The remaining 364k functions are un-named; this ledger grows as naming work proceeds (see
-[`subsystems/focus-analysis/subsystem-map.md`](subsystems/focus-analysis/subsystem-map.md) for what's left).
+**Coverage so far:** ~79 functions + ~19 globals across audio(APU pump + dedicated thread chain),
+cutscene/movie, memory(XMem/UMA + paged/WC arena + general-heap streaming consumers), rendering hubs,
+and FPS/frame-pacing. The remaining 364k functions are un-named; this ledger grows as naming work
+proceeds (see [`subsystems/focus-analysis/subsystem-map.md`](subsystems/focus-analysis/subsystem-map.md) for what's left).
 
 ---
 
@@ -35,6 +36,32 @@ The Opus/XMA submission path is fully recovered. Slot pool = 128; `0x3c0` frames
 | `0x140048390` | `apu_enqueue_reset` | `kind=5`, then `apu_set_stream_state(stream, 2)` | observed |
 | `0x144f20900` | `apu_enqueue_deactivate` | `kind=2`, then `apu_set_stream_state(stream, 3)` | observed |
 | `0x1443aee50` | `apu_connect` | `XApuConnect` | observed |
+
+### Audio — dedicated thread chain & system tick (observed, from audio-thread.md)
+
+The APU pump runs on a **dedicated self-paced audio thread**, not the render/frame loop. Chain:
+`audio_thread_main → {sleep_wrapper | job_worker} → audio_system_tick → apu_process_frame →
+apu_pump_queues → apu_submit_pending_queue`. See [`subsystems/focus-analysis/audio-thread.md`](subsystems/focus-analysis/audio-thread.md).
+
+| address | name | purpose (one line) | conf |
+|---|---|---|---|
+| `0x141e95040` | `audio_thread_main` | the dedicated audio-thread loop; self-paced via QPC + Sleep, with a pure CPU spin-wait mode (`param+0x3dd84==1`) that burns CPU to hit cadence | observed |
+| `0x1443ae230` | `audio_tick_sleep_wrapper` | direct-thread path: one-shot setup then `Sleep(interval)` (interval `DAT_149ae9988`=2) → `audio_system_tick`; cancellation-checked | observed |
+| `0x14537f810` | `audio_tick_job_worker` | scheduled-job path: seq-gated (`owner+0x78`), runs the tick, decrements refcount and `SetEvent(owner+0x88)` on last ref (sentinel `0x80000001`) | observed |
+| `0x1406d8da0` | `audio_system_tick` | per-frame audio-system update over the large audio object; stride-`0x820` sub-objects, stride-`0x600` streams, drains APU results, then calls `apu_process_frame` | observed |
+| `0x144f20630` | `apu_process_frame` | per-frame APU pump: pumps queues, walks the stream ring (count `DAT_149ae8950`, array `DAT_149ae8948`), state transitions, AVX2 ring compaction (`vpmaskmovq`) | observed |
+| `0x144f20950` | `apu_pump_queues` | drains two pending queues: head `DAT_149ae8c70` (unconditional) then `DAT_149ae8c80` gated on `g_apu_free_count != 0` | observed |
+| `0x1443a6420` | `audio_system_init` | reads driver setting `driverSettings_NumFrameBuffers_Gen9` (default **300**); registers the job worker (`_DAT_149ae9990 = audio_tick_job_worker`); sets sleep interval=2, 256-slot × `0x400` zero-table | observed |
+| `0x1455e86a0` | `thread_pool_factory` | general worker-thread creation: `CreateThread(…, 0x10000 /*64 KB stack*/, pool_worker_entry, …)`; crash-dump via `LoadLibraryW("dbghelp.dll")`/`rpcrt4.dll`; two semaphores | observed |
+| `0x1455e8b00` | `pool_worker_entry` | the worker entry point passed to `CreateThread` by `thread_pool_factory` (likely vehicle for launching `audio_thread_main`) | inferred |
+
+**WASAPI mixer — negative result (observed, full-corpus census):** there is **no software WASAPI/XAudio
+mixer** in this binary. Zero call sites across all 364,127 functions for `IAudioRenderClient::GetBuffer`/
+`ReleaseBuffer`, `XAudio*`, `waveOut*`, `PlaySound*`, `DirectSound*`. Audio output is **exclusively the
+APU hardware queue** on the dedicated thread above. On PC/Wine, leonida translates APU/XMA → Opus decode +
+host-OS output paced by the OS device clock, not the frame loop. So the audio stall is an **APU slot-pool /
+audio-thread / leonida-host-output** problem, not a game-mixer fix. See
+[`subsystems/focus-analysis/wasapi-mixer.md`](subsystems/focus-analysis/wasapi-mixer.md).
 
 ## Memory — XMem / UMA layer (observed)
 
@@ -64,6 +91,20 @@ The WC streaming arena (`&DAT_1471c2808`) uses vtable `0x1461883a0`. See
 | `0x141cf0cb0` | `arena_register_subregions` | registers sub-regions with growing strides (`8, 0x10, 0x18, 0x20, …`) | observed |
 | `0x141d14170` | `uma_general_heap_ctor` | heap-table entries 4/5 class; ~0x12xx-byte state object, constant `1000` at +0x127c → general heap | observed |
 | `0x14221a4e0` | `uma_arena_atexit` | `atexit` handler for the free-list chain | observed |
+
+### Memory — general heap / streaming-refresh consumers (observed, from streaming-refresh-consumers.md)
+
+The `(0,5)` **general heap** (`&DAT_147444b30`, protect `0x22004`, *not* WC) is the dominant arena by a wide
+margin (~1,041 accessor call sites). Every consumer reaches it through one get-or-allocate chain; allocation
+happens **once at init**, not per frame — so leonida's ~5 GB/frame watched traffic is in the *contents* of these
+long-lived buffers, written by statically-opaque update code. See
+[`subsystems/focus-analysis/streaming-refresh-consumers.md`](subsystems/focus-analysis/streaming-refresh-consumers.md).
+
+| address | name | purpose (one line) | conf |
+|---|---|---|---|
+| `0x144fc99c0` | `uma_arena_table_get` | the arena-table accessor: `(&DAT_14aad45b8)[index*9 + field]`; ~1,600 call sites across all slots; pure index, no callee | observed |
+| `0x144fac3c0` | `uma_arena_alloc_guarded` | **get-or-allocate**: virtual getter first (`alloc_ctx_virtual_get`); if null and size≠0, state-gate on `*(arena+0x18)`, then delegate to `uma_arena_alloc_worker`; returns cached pointer on repeat (251 callers) | observed |
+| `0x140104070` | `alloc_ctx_virtual_get` | the "do we already have this buffer?" query: single vtable[0] call when `param_2 != 0`, else 0 | observed |
 
 ## Rendering — hubs (observed, from the focus doc)
 
@@ -99,6 +140,30 @@ See [`subsystems/focus-analysis/fps-pacing.md`](subsystems/focus-analysis/fps-pa
 | `0x1425a57b0` | `audio_frame_timer` | couples the audio clock to the frame loop (shared with audio) | observed |
 | `0x145c0af10` | `metadatastore_timer_updater` | `updateTimersInOldLocation`; high-degree hub refreshing internal timers on the update tick (low confidence as an FPS lever) | observed |
 
+## Cutscene / movie subsystem (observed, from cutscene.md)
+
+Cutscenes are a **"movie"** sub-system: encoded video (Bink) resolved from named resources with a **"faux"
+fallback** when the real asset is absent — very likely why the intro *audio* plays but the *video* is black on
+the current port. Driven by cinematic cameras; animation side lives in `AnimSceneStore`. See
+[`subsystems/focus-analysis/cutscene.md`](subsystems/focus-analysis/cutscene.md).
+
+| address | name | purpose (one line) | conf |
+|---|---|---|---|
+| `0x14189e980` | `movie_resource_loader` | the movie resource loader/resolver: logs `movie resource "{0}" {1} found / not found / requires faux`; turns a movie name into a playable resource (largest + most-connected cutscene fn, out-degree 31) | observed |
+| `0x145e9d2a0` | `video_capability_query` | capability query (shared with audio): `hasvideoencoder`, `hasscreenplayback`, `hasembeddedvideo`, `hasstreamingvideo`; out-degree 171 | observed |
+| `0x14416cac0` | `cinematic_camera_core` | `core_cameras_cinematic` — the hub scripted cutscene cameras route through (in-degree 4) | observed |
+| `0x145938750` | `moviedef_parser` | parses a `moviedef "…"` block (movie definition) | observed |
+| `0x1456d5d80` | `moviedata_reader` | reads `moviedata "…"` (per-movie data), in-degree 4 | observed |
+| `0x141723320` | `movieview_handler` | `movieview "…"` — the view/presentation of a movie | observed |
+| `0x1427ef4c0` | `movie_handler_a` | generic `movie` handler (out-degree 12) | observed |
+| `0x1427ef740` | `movie_handler_b` | tiny trampoline to `movie_handler_a` | observed |
+| `0x14245a1a0` | `intro_cutscene` | the intro cutscene (`dj_intro`), in-degree 2 | observed |
+| `0x1419f23a0` | `movies_dir_resolver_a` | resolves the `movies/` asset directory | observed |
+| `0x1439cccf0` | `movies_dir_resolver_b` | resolves the `movies/` asset directory (cont.) | observed |
+| `0x14577f9d0` | `movievariations_selector` | `common:/data/movievariations` — variant selection for movies | observed |
+| `0x142216220` | `skiptoiis_flag_handler` | `-skiptoiis` flag handler (skip-to-intro) | observed |
+| `0x142b8fb20` | `animscene_store_init` | **AnimSceneStore** init/registration: wires ~310 animation-scene handlers into global vtables; the map of every anim-scene handler (runs once at startup, not a direct FPS lever) | observed |
+
 ## Locks / low-level helpers (observed)
 
 **Not** Win32 `CRITICAL_SECTION` — a **custom reentrant user-mode spinlock**. Lock object layout:
@@ -125,3 +190,11 @@ word@+0 = owner thread-id in the high 32 bits; +8 (`[2]`) = recursion count; +0x
 | `DAT_1471c2808` | `wc_streaming_arena_obj` | the single write-combined streaming arena object (vtable `0x1461883a0`) | observed |
 | `DAT_1471be5d8` | `lock_uma_alloc_worker` | critical section for `uma_arena_alloc_worker` | observed |
 | `DAT_1471bfa88` | `lock_arena_alloc` | critical section for `arena_alloc` (vtable `+0x00`) | observed |
+| `DAT_149ae8c70` | `g_apu_queue_head_a` | APU pending-queue head, drained unconditionally by `apu_pump_queues` | observed |
+| `DAT_149ae8c80` | `g_apu_queue_head_b` | APU pending-queue head, drained only while `g_apu_free_count != 0` | observed |
+| `DAT_149ae8c84` | `g_apu_free_limit` | limit compared against the free-slot count in `apu_pump_queues` | observed |
+| `DAT_149ae8950` | `g_apu_stream_ring_count` | u16 count of live APU streams (ring) | observed |
+| `DAT_149ae8948` | `g_apu_stream_ring` | pointer array for the APU stream ring walked by `apu_process_frame` | observed |
+| `DAT_149ae8930` | `g_apu_active_stream_count` | active-stream count, LOCK/UNLOCK-decremented in `apu_process_frame` | observed |
+| `DAT_147444b30` | `general_heap_arena_obj` | the `(0,5)` general-heap arena (heap 4, protect `0x22004`, not WC); dominant arena by call-site count | observed |
+| `DAT_14aad45b8` | `g_uma_arena_table` | the UMA arena table indexed by `uma_arena_table_get` (stride 9 qwords) | observed |
