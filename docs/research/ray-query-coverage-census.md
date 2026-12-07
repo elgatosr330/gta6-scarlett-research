@@ -88,8 +88,34 @@ signed release is preserved at `bin/larp.exe.stock`.
 
 ## Where the GPU time actually goes, then
 
-Still unknown, and that is now the blocking question. The frame line claims
-**"0.3 ms on the GPU"** while the card is 81-94% busy -- the GPU timer is
-broken, exactly as it was in mandy. Nothing can be targeted until that is fixed.
-`larp-tracy` exists in the crate list; real GPU timestamps would turn the next
-round from guessing into measuring.
+**Correction (same day).** I wrote above that the GPU timer was broken because
+the frame line reads `"0.3 ms on the GPU"` at 81-94% card busy. That was wrong
+on both counts.
+
+**The meter is fine; the label is wrong.** `host.rs:14395` documents the
+figures in order as *"ms preparing, ms **waiting for** the GPU, ms of copies..."*
+-- so that figure is **wait** time, not execution time. 0.3 ms of waiting is
+exactly what a CPU running well ahead of the card should show. Nothing is
+broken, and the mandy comparison was a false parallel.
+
+**And real per-zone card timing already exists**, needing no code at all
+(`cardzones.rs`):
+
+> Where the card's time goes: as zones in the profiler ... and in any build
+> with **`LARP_CARD_TIMES`** set as sums by what ran, printed with the frame
+> line.
+
+It timestamps the card's clock at each list start and wherever the work changes
+kind -- draws into different targets, dispatches of a different program, the
+layer's own work, the title's next render phase -- and nothing waits on the
+results; they are read when the flight lands. `LARP_SHADER_NAMES=1` names the
+programs in that report. Both are now set in `~/.config/larp/linux.env`.
+
+**Caveat the module states itself:** a zone is the time between two timestamps
+*on one queue*, and the card runs both queues at once, so a zone absorbs
+whatever the other queue took from it. Zone sums are therefore an attribution,
+not a clean partition of frame time, and should not be added up as if they were.
+
+The lesson for me: before concluding a tool is missing or broken, read what it
+already documents about itself. Both of today's wrong turns -- this and the
+"NOT LISTED" false positives -- came from not doing that first.
