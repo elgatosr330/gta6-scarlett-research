@@ -1,0 +1,40 @@
+diff --git a/crates/larp-shader/src/emit/lower.rs b/crates/larp-shader/src/emit/lower.rs
+index 1f1323b..a93b7ff 100644
+--- a/crates/larp-shader/src/emit/lower.rs
++++ b/crates/larp-shader/src/emit/lower.rs
+@@ -2376,6 +2376,9 @@ pub(super) fn with_console_branches<R>(f: impl FnOnce() -> R) -> R {
+ /// thread group gets per-half results. The last resort for programs that
+ /// do not translate otherwise.
+ pub(super) fn with_local_waves_any<R>(f: impl FnOnce() -> R) -> R {
++    if no_local_waves() {
++        return f();
++    }
+     let was = LOCAL_ANY.replace(true);
+     let r = with_local_waves(f);
+     LOCAL_ANY.set(was);
+@@ -2410,7 +2413,25 @@ pub(super) fn with_idle_lds_reads<R>(on: bool, f: impl FnOnce() -> R) -> R {
+ /// a wave-wide result as data for the whole console wave (a tile's maximum,
+ /// say, with one wave per thread group) gets its half's result. It is used
+ /// only for programs that do not translate otherwise.
++/// DIAGNOSTIC (`LARP_NO_LOCAL_WAVES=1`): never lower a console wave64 program
++/// with each host wave as a wave of its own; always take the form where the
++/// two host waves exchange through group memory. Tests whether the square
++/// block artifact on NVIDIA comes from the wave64 -> two-wave32 lowering
++/// (a 32-lane block is about 8 x 4 pixels). Off by default: the local form
++/// is also the escape hatch for programs that do not translate otherwise,
++/// so with this on some programs may fail and have their draws dropped -
++/// the log says which.
++fn no_local_waves() -> bool {
++    static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *OFF.get_or_init(|| {
++        std::env::var("LARP_NO_LOCAL_WAVES").is_ok_and(|v| !v.is_empty() && v != "0")
++    })
++}
++
+ pub(super) fn with_local_waves<R>(f: impl FnOnce() -> R) -> R {
++    if no_local_waves() {
++        return f();
++    }
+     let was = LOCAL_WAVES.replace(true);
+     let r = f();
+     LOCAL_WAVES.set(was);

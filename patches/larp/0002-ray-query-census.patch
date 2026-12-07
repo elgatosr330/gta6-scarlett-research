@@ -1,0 +1,47 @@
+diff --git a/crates/larp-shader/src/emit/sites.rs b/crates/larp-shader/src/emit/sites.rs
+index 03af746..eaace37 100644
+--- a/crates/larp-shader/src/emit/sites.rs
++++ b/crates/larp-shader/src/emit/sites.rs
+@@ -3054,10 +3054,41 @@ fn drop_unreachable(blocks: &mut Vec<Block>) {
+ 
+ /// `p`, the program in `c`, with its sites substituted when it is listed and every check
+ /// passes; the outcome is logged by program.
++/// How many node tests (`image_bvh*`) the program holds, counted only when it
++/// holds any: the first match is found before anything is counted, so a program
++/// without a walk -- nearly all of them -- costs one short scan.
++fn node_tests(p: &Program) -> usize {
++    let mut insts = p.blocks.iter().flat_map(|b| b.insts.iter());
++    if !insts.any(|i| i.name().starts_with("image_bvh")) {
++        return 0;
++    }
++    p.blocks
++        .iter()
++        .flat_map(|b| b.insts.iter())
++        .filter(|i| i.name().starts_with("image_bvh"))
++        .count()
++}
++
+ pub fn substituted(c: &crate::Container, native: &crate::NativeProgram, p: &Program) -> Option<Program> {
+     let _zone = larp_tracy::zone!("shader: ray-query sites");
+     let hash = super::by_hash::hash(c);
+-    match plan(hash, native, p)? {
++    let Some(planned) = plan(hash, native, p) else {
++        // Not in `TABLE`, so its walks stay as the console compiler inlined them:
++        // software traversal of the console's structure format, on the GPU, every
++        // ray, every frame. A listed program that fails a check says so
++        // ("translated with its walks: ..."); an unlisted one said nothing at all,
++        // so the number of programs still paying that cost was unknown.
++        //
++        // This counts them. Each hash reported here is a candidate for a `TABLE`
++        // entry, which is the difference between software traversal and a host
++        // ray query on the card's own ray-tracing hardware.
++        let tests = node_tests(p);
++        if tests > 0 {
++            note(hash, &format!("NOT LISTED: {tests} node tests stay as software walks"));
++        }
++        return None;
++    };
++    match planned {
+         Err(why) => {
+             note(hash, &format!("translated with its walks: {why}"));
+             None
