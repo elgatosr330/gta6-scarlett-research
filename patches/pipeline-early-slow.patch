@@ -1,0 +1,33 @@
+--- /tmp/claude-1000/-home-cj-Documents-gta6-scarlett-research/06c1285d-3d69-4259-8087-5f66f74ee562/scratchpad/library.rs.orig	2026-12-07 11:01:36.795289952 -0800
++++ d3d12/crates/leonida-gpu/src/pipeline/library.rs	2026-12-07 11:01:36.802300751 -0800
+@@ -891,7 +891,29 @@
+     if *ALL.get_or_init(|| std::env::var_os("LEONIDA_EARLY_ALL").is_some_and(|v| v == "1")) {
+         return true;
+     }
+-    used().as_ref().is_some_and(|s| s.contains(key))
++    if used().as_ref().is_some_and(|s| s.contains(key)) {
++        return true;
++    }
++    // A pipeline already known to take >= SLOW_MS (1 s) to make is the best
++    // possible early candidate, but the early list is built from pipelines
++    // *used* in an earlier run, so a slow one that a given run never reached
++    // is never started early and pays its full cost mid-play.
++    //
++    // Measured on this title (2026-12-07): `slow-pipelines.txt` held **4,191**
++    // keys against `early-pipelines.txt`'s **2,143**, and a single frame
++    // recorded "1239 list calls 158.0 ms; **86.9 ms waiting for pipelines**"
++    // while neighbouring frames waited 0.0 ms. Those stalls are exactly these
++    // pipelines being made on the play path.
++    //
++    // `LEONIDA_EARLY_SLOW=0` turns this off. It differs from
++    // `LEONIDA_EARLY_ALL=1` by being targeted: that compiles every pipeline at
++    // creation and makes a cold run much slower; this adds only keys already
++    // measured slow once.
++    static SLOW_EARLY: OnceLock<bool> = OnceLock::new();
++    if !*SLOW_EARLY.get_or_init(|| std::env::var("LEONIDA_EARLY_SLOW").ok().as_deref() != Some("0")) {
++        return false;
++    }
++    slow_ones().as_ref().is_some_and(|m| m.contains_key(key))
+ }
+ 
+ /// A draw or dispatch requested the title pipeline with `key`.
