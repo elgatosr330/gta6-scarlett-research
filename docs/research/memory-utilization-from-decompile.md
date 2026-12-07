@@ -314,3 +314,67 @@ This is the same conclusion the frame measurements reach from the other side
 `heapfeed` attacks
 ([heapfeed-the-frame-time-target.md](heapfeed-the-frame-time-target.md)).
 Three independent lines of evidence now point at the same 2.19 GiB.
+
+
+---
+
+# Correction 2026-12-07: the WC heap is 49% of watched memory but ~0.1% of traffic
+
+Finding 3 argued the write-combined heap was "the prime suspect" for the 73% of
+refreshes that copy nothing. The traffic census says otherwise. Per-region
+traffic, mapped back to parent allocations:
+
+| region | MB up | pieces | parent |
+|---|---|---|---|
+| **`0xb10000+0xae00000`** | **6.80** | **433** | the graphics heap — **77% of all bytes** |
+| `0x133600000` | 0.60 | **1024** | unidentified — **44% of all pieces**, ~600 B each |
+| `0xe7ffa0000` | 0.35 | 6 | CPU+GPU RW @ `0xe39e00000` (placeholder) |
+| `0xe7f450000` | 0.33 | 36 | same |
+| `0xe882e0000` | 0.22 | 384 | same |
+| **`0xdfa967000`** | **0.01** | **1** | **WRITECOMBINE @ `0xd8b200000`** |
+
+Total: 8.86 MB up in 2,338 pieces across 18 regions.
+
+**The write-combined heap moved 0.01 MB in one piece.** As a claim about
+*traffic*, Finding 3 was wrong.
+
+## But traffic is not query cost, and that distinction is the open question
+
+A watched region costs `GetWriteWatch` time over its whole extent **whether or
+not it is ever dirty**, and the frame log says exactly that is happening:
+
+```
+texture refreshes per frame: 36.5 ms, of them 33.8 ms asking the write watch   (93%)
+preparing per frame:         19.4 ms asking the write watch (0.3 of them finding what to ask)
+```
+
+93% of refresh time is *asking*, and almost nothing is found. A 2.19 GiB region
+that is watched and never dirty is precisely that shape. The traffic census
+cannot settle it, because it reports what **moved**, not what was **asked**.
+
+### Made testable rather than argued
+
+`LEONIDA_NO_WATCH_WC=1` (off by default) skips `MEM_WRITE_WATCH` for any
+allocation carrying `PAGE_WRITECOMBINE`. The A/B is one number:
+
+- **"asking the write watch" ms/frame** with the switch on vs off.
+- If it falls materially, the WC heap's watch was pure query cost and the
+  switch should become the default.
+- If it does not move, Finding 3 is dead in both forms and the effort belongs
+  entirely on the graphics heap.
+
+Off by default on purpose: dropping a watch the renderer relies on shows up as
+**stale geometry**, not as an error. Check the picture, not just the counters.
+
+## Where this redirects the work
+
+The graphics heap `0xb10000+0xae00000` is **77% of bytes in 433 pieces**, and
+it is exactly what `heapfeed` replaces
+([heapfeed-the-frame-time-target.md](heapfeed-the-frame-time-target.md)). That
+is now the **third independent line of evidence** pointing at the same heap:
+the CNF claim, the `0.00 MB fetched` precondition in our own logs, and now the
+traffic ranking.
+
+`0x133600000` is also worth identifying: 1,024 pieces for 0.60 MB is ~600 bytes
+per piece, the most fragmented region in the run and 44% of all pieces, with no
+parent allocation logged.
