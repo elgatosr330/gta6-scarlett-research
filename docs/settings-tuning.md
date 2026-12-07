@@ -89,3 +89,59 @@ Also notable:
 ## Restoring
 
 `settings.ini.bak-tuning` holds the all-default file.
+
+---
+
+# RETRACTION (same session): settings.ini is read ONCE, at startup
+
+Everything measured above is **invalid**. larp reads `settings.ini` at launch
+and does not re-read it; the log says so plainly at startup:
+
+    settings  ...\settings.ini: every option at default (the title's own
+              values); fixed by the environment: frame_rate=60
+
+and logs **nothing at all** for any of the edits made during the session.
+
+## What that means
+
+- **`object_detail_distance = 0.5` was never applied.** The -28% draws /
+  +14% fps attributed to it was the player moving the camera. The setting had
+  no part in it.
+- `small_cull_threshold`, `rt_dynamic_shadows`,
+  `directional_screen_space_shadow_quality` and the twelve lighting keys set
+  to `low` were **never applied either**. The "no change" observations from
+  those tests are not evidence of anything.
+- The apparent split of the artifact into "gone on the character, still on the
+  environment" was a misread of a compressed screenshot, confirmed by the
+  user as a false reading.
+
+"Takes effect at once" in the file's own comments evidently refers to changing
+a value through larp's in-game panel (F9), not to editing the file while the
+title runs.
+
+## How this was missed, and the check that catches it
+
+The draw count did drop from ~10,672 to ~7,720 shortly after the edit, which
+looked like confirmation. It was coincidence: the player was moving. The
+tell was there and was explained away - a later sample returned to 10,957,
+and the next view sat at ~10,700, both rationalised as "scene variation"
+rather than treated as evidence the setting had never applied.
+
+**The check:** before attributing any change to a setting, confirm the layer
+logged picking it up. For larp:
+
+    grep -ai "settings" play.log
+
+A startup line reporting "every option at default" after you have written
+non-default values means the file was read before your edit, or not re-read.
+
+## What still stands
+
+Nothing in this document's measurements. The only surviving content is the
+inventory: `settings.ini` holds 106 keys, all at `default`, including
+`object_detail_distance`, `small_cull_threshold`, `grass_lod`,
+`imposter_quality`, the four `rt_*_shadows` toggles and twelve lighting
+quality keys. They remain worth testing - **from a cold start, one per
+launch**, which is far more expensive than this session assumed.
+
+Restore point: `settings.ini.bak-tuning` is the all-default original.
