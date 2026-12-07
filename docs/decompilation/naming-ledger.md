@@ -11,10 +11,17 @@ addresses, names, sizes, flag/constant words, API/import names only; **no decomp
 no binaries**. Mark each row's confidence: `observed` (read directly from bytes/decompile) or `inferred`
 (role assigned from context).
 
-**Coverage so far:** ~79 functions + ~19 globals across audio(APU pump + dedicated thread chain),
-cutscene/movie, memory(XMem/UMA + paged/WC arena + general-heap streaming consumers), rendering hubs,
-and FPS/frame-pacing. The remaining 364k functions are un-named; this ledger grows as naming work
-proceeds (see [`subsystems/focus-analysis/subsystem-map.md`](subsystems/focus-analysis/subsystem-map.md) for what's left).
+**Coverage so far:** ~116 functions + ~19 globals across all **13 subsystems** — the five priority areas
+(audio/APU pump + dedicated thread chain, cutscene/movie, memory/XMem-UMA + paged-WC + general-heap streaming,
+rendering hubs, FPS/frame-pacing) plus the eight gameplay systems (networking, ui_scripting/AVM2 VM, animation,
+physics, ai_gameplay, vehicles, weapons, world_streaming). The remaining 364k functions are un-named; this
+ledger grows as naming work proceeds (see [`subsystems/focus-analysis/subsystem-map.md`](subsystems/focus-analysis/subsystem-map.md) for the full ranked census).
+
+**Cross-system hubs** (one function, several roles — listed once, referenced from each area):
+`0x145e9d2a0` = AVM2/AS3 VM builtin hub **and** video-capability query; `0x145ea23c0` = network I/O dispatch
+hub **and** the second major VM function (carries `socket_data`); `0x145e57da0` = frame-lifecycle bracket that
+drives the script VM; `0x142b8fb20` = AnimSceneStore init (cutscene + animation); `0x143dc6270` = session-ticket
+parser **and** region/tile lifetime authority.
 
 ---
 
@@ -162,7 +169,87 @@ the current port. Driven by cinematic cameras; animation side lives in `AnimScen
 | `0x1439cccf0` | `movies_dir_resolver_b` | resolves the `movies/` asset directory (cont.) | observed |
 | `0x14577f9d0` | `movievariations_selector` | `common:/data/movievariations` — variant selection for movies | observed |
 | `0x142216220` | `skiptoiis_flag_handler` | `-skiptoiis` flag handler (skip-to-intro) | observed |
-| `0x142b8fb20` | `animscene_store_init` | **AnimSceneStore** init/registration: wires ~310 animation-scene handlers into global vtables; the map of every anim-scene handler (runs once at startup, not a direct FPS lever) | observed |
+| `0x142b8fb20` | `animscene_store_init` | **AnimSceneStore** init/registration: wires ~310 animation-scene handlers into global vtables; the map of every anim-scene handler (runs once at startup, not a direct FPS lever); also the central animation dispatch store | observed |
+
+## Other game systems — hubs (from subsystem-map.md)
+
+The eight non-priority gameplay systems. Roles are `inferred` from anchor tokens + call-graph degree unless noted;
+the full ranked census with per-function evidence is in [`subsystems/focus-analysis/subsystem-map.md`](subsystems/focus-analysis/subsystem-map.md).
+
+### Networking (ROS + socket/HTTP)
+| address | name | purpose (one line) | conf |
+|---|---|---|---|
+| `0x145ea23c0` | `network_io_dispatch_hub` | the socket read/write fan-out (`socket_data`, out-degree 74); also the second major AVM2 VM function bridging script + data I/O | observed |
+| `0x143dc6270` | `session_ticket_parser` | parses the ROS session ticket (JSON-like: `SessionKey`, `Region`, `CloudKey`, `Privileges`, …); **aborts** if `SessionKey` absent or `PosixTime` unparseable; also the region/tile lifetime authority for world streaming | observed |
+| `0x143da7ad0` | `ros_session_ticket_handler` | ROS session-ticket auth handshake (`ros-sessionticket`) | inferred |
+| `0x14562fc10` | `http_client_wrapper` | HTTP client (`httpcall failed due to network error`) | inferred |
+| `0x145bbbc60` | `networkdef_store` | network definition store (config) | inferred |
+
+### UI / scripting — embedded AVM2 (ActionScript 3) VM + DirectWrite UI
+The game ships a full **AVM2/AS3 Flash scripting VM**; menus/prompts/scripted UI run through it on the CPU.
+| address | name | purpose (one line) | conf |
+|---|---|---|---|
+| `0x145e9d2a0` | `avm2_vm_builtin_hub` | the AS3 built-in name table + AVM2/Flash capability properties (`hasaudio`, `hasscreenplayback`, …); highest out-degree in the binary (171); **same fn** as cutscene's `video_capability_query` | observed |
+| `0x141d64380` | `avm2_namespace_helper` | VM helper for AS3 namespace URIs | inferred |
+| `0x145619720` | `ui_text_description_system` | UI text / item-weapon descriptions (large fan-out, out-degree 39) | inferred |
+| `0x144d42230` | `gamepad_input_handler` | gamepad/controller input (`gamepadanalogevent`, `controlleridx`) | observed |
+| `0x145a2aa50` | `contextual_action_prompts` | on-screen "press X to…" prompts (`enter_mount_prompt`, `enter_transport_prompt`) | observed |
+| `0x145bfcef0` | `script_audio_volume_bridge` | script→audio volume bridge (`script_%s_vol`) | inferred |
+
+### Animation (skeletal + facial + GPU skinning)
+| address | name | purpose (one line) | conf |
+|---|---|---|---|
+| `0x1411155e0` | `pose_matcher` | blends between poses (`defaultposematcher`, out-degree 45) | inferred |
+| `0x140cc5b40` | `facial_blendshapes` | character facial blendshapes (`ped_standard_blendshape`) | observed |
+| `0x142633c70` | `face_animation_set` | face-animation set (`plfaceanims`, `pedfaceanims`) | observed |
+| `0x140cc5160` | `gpu_skinning_bvh` | GPU skinning via BVH (ties to the rendering/BVH path) | observed |
+
+### Physics (config-driven + GPU particle unit)
+⚠️ `siged25519 … collisions` hits in the census are **false positives** (crypto string matching "collision").
+| address | name | purpose (one line) | conf |
+|---|---|---|---|
+| `0x145915250` | `gpu_particle_physics_unit` | GPU particle-physics unit ("ptxu": acceleration/collision/velocity) | observed |
+| `0x144d71a90` | `acceleration_vector_handler` | acceleration-vector handling (`accelerationx/y/z`) | inferred |
+| `0x144454be0` | `inertia_gravity_config` | inertia/gravity config (`inertiascale`, `anginertia`, `gravityfactor`) | observed |
+| `0x144896800` | `wheel_friction_config_a` | wheel/vehicle friction config (feeds vehicles) | inferred |
+| `0x1448968e0` | `wheel_friction_config_b` | wheel/vehicle friction config (cont.) | inferred |
+
+### AI / gameplay (utility + navmesh + threat)
+Most AI logic is literal-free; hubs located by call-graph degree.
+| address | name | purpose (one line) | conf |
+|---|---|---|---|
+| `0x143cf00f0` | `utility_ai` | utility-based behavior scoring (`utility`, out-degree 25) | inferred |
+| `0x143a8dda0` | `navmesh_pathfinding_a` | navmesh pathfinding (`navmeshes`) | observed |
+| `0x141c0a4c0` | `navmesh_manifest_b` | navmesh manifest loader (`navmeshes_manifest%i`) | observed |
+| `0x1409e42c0` | `threat_assessment_update_a` | threat-assessment update (`updatethreat`) | observed |
+| `0x141f69d80` | `threat_assessment_update_b` | threat-assessment update, alpha-only variant (`updatethreatalphaonly`) | observed |
+
+### Vehicles (render + engine/damage + streamed audio)
+Handling/physics lives in the physics area.
+| address | name | purpose (one line) | conf |
+|---|---|---|---|
+| `0x1432b5e50` | `vehicle_glass_render` | vehicle glass/transparency render (`standard_vehicle_glass_crack`, `alphatransmission*`; large, out-degree 32) | observed |
+| `0x140cc69e0` | `vehicle_glass_draw_passes` | vehicle-glass draw passes (`vehicleglass_backface_draw`) | observed |
+| `0x1458fd140` | `engine_damage_fire_states` | engine damage/fire states (`engine_1_fire`…`engine_4_fire`) | observed |
+| `0x1420f7550` | `streamed_vehicle_audio` | streamed vehicle audio (`stream_vehicle_%d`, `stream_vehicle_aircraft_%d`) | observed |
+
+### Weapons (state + ammo + melee/projectile)
+Render integration via the draw-pass registry.
+| address | name | purpose (one line) | conf |
+|---|---|---|---|
+| `0x145aa1420` | `ammo_management` | ammo counts/types (`aggrsammoleft`, `vicammotype`); also spans world_streaming (hostile types) | observed |
+| `0x141f69f10` | `weapon_state_flags` | weapon state flags (`sfisoutofammo`, `sfisweaponreloading`, `sfisweaponready`) | observed |
+| `0x142635a40` | `melee_projectile_handling` | melee/projectile handling (`ammothrowamt`, `wpnmelee`) | inferred |
+| `0x141d90340` | `weapon_request_queue` | weapon request queue (`weaponrequests`) | observed |
+
+### World streaming (chunk/region/cell LOD)
+The pop-in system that decides what geometry/assets are resident — directly relevant to memory working-set pressure.
+| address | name | purpose (one line) | conf |
+|---|---|---|---|
+| `0x1441db790` | `streaming_chunk_manager` | streaming chunk manager (`chunked`, in-degree 4, out-degree 44) | observed |
+| `0x1410f2eb0` | `chunklist_loader` | config-driven chunklist loader (`%s%s/config/chunklist.txt`) | observed |
+| `0x143dc4780` | `region_code_manager` | region-code manager (`regioncode`, out-degree 19) | observed |
+| `0x1447d1140` | `cell_size_config` | grid cell-size config (`cellsizex:`, `cellsizey:`) | observed |
 
 ## Locks / low-level helpers (observed)
 
