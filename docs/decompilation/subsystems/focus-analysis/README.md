@@ -38,6 +38,10 @@ per the DMCA guardrail that derived indexes stay local; only these distilled doc
 
 - [subsystem-map.md](subsystem-map.md) — **full-game map of all 13 subsystems** (the five above plus networking, ui_scripting, animation, physics, ai_gameplay, vehicles, weapons, world_streaming) + the cross-cutting load-bearing hubs.
 - [memory-xmem.md](memory-xmem.md) — **mission-critical**: the full unified-memory layer and how it maps to the discrete-GPU copy problem.
+- [xmem-flag-decode.md](xmem-flag-decode.md) — decodes every `XMemVirtualAlloc` flag word; proves there are exactly **3 write-combined allocations** and classifies all ~25 sites by leonida's watch predicate (the static half of Tier-1 #2).
+- [wc-heap-consumers.md](wc-heap-consumers.md) — the single WC heap, chased forward to its arena ctor and consumers.
+- [streaming-refresh-consumers.md](streaming-refresh-consumers.md) — the `(0,5)` general-heap allocation chain; proves it is one-shot init, not per-frame churn.
+- [audio-thread.md](audio-thread.md) / [wasapi-mixer.md](wasapi-mixer.md) — the APU pump thread and the WASAPI mixer pacing question.
 - [rendering.md](rendering.md) — 146 registered render features + meshlet / tiled-lighting / RT / culling hubs.
 - [audio.md](audio.md)
 - [cutscene.md](cutscene.md)
