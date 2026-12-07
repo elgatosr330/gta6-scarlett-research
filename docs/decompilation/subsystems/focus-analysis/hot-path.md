@@ -596,10 +596,70 @@ packed-handle liveness gate (`0x144eae720`), and the dirty-flag diff engine (`0x
 bound TLS record using the same 0x1011/0x2022/0x4044/0x8088 sub-pointer codes. None of this is UMA-specific — it is
 the native CPU reference profile any port must keep correct.
 
+## Batch 14 (in-degree 81 → 77)
+
+**`0x1451d17a0`** (size 790, out 2, **in-degree 81**) — **per-thread state-block initializer (~1.8 KB record).**
+Fills the output buffer with a repeating 64-byte constant block ×29 (matrix-row pattern: [1.0f, DAT_146159bc0, 0],
+[_DAT_14614f7f0/_DAT_14614f7f8], [_DAT_145fc6ee0/_UNK_145fc6ee8]); a vrcpps+vroundps+pack-derived packed constant
+(float/int dual representation) inserted via vinsertps; 128 bytes zeroed at +0x66*16; sentinel u64=-1/+0 pair at
+param_1[0x6c]; u16=0x100 marker; broadcast of DAT_145fc6ed8 (1.0f, the shared SIMD constant from batches 11–13);
+then — if `*(TLS+0x12a8) != 0` — runs a second init pass `FUN_1451d1ac0`, the same TLS bound-record slot as batch 12.
+Pattern = *"initialize a ~1.8 KB per-thread/per-entity state block with identity-matrix rows and sentinel handles;
+if this thread already has a bound entity record, run the second-pass init."* in=81 → frequently allocated
+per-thread/per-entity state records; the backing store that batch 13's dirty-diff engine (`0x14517acd0`) writes into.
+
+**`0x145162240`** (size 284, out 1, **in-degree 79**) — **three-list virtual priority search.**
+The container holds three arrays (+0x10/count +0xc, +0x20/+0x1c, +0x30/+0x2c); it iterates each list in order,
+calling vtable slot 1 on every element, and stops — returning the element pointer — when the query returns magic
+constant **0x6bb7d1b6**. Pattern = *"find the first object across three priority-ordered lists whose predicate
+returns the selection code 0x6bb7d1b6."* in=79 → widely used top-candidate/owner selection; 0x6bb7d1b6 is a
+distinctive "selected as winner" signature for grepping call sites.
+
+**`0x145072460`** (size 4370, out 31, **in-degree 78**) — **entity→snapshot record builder.**
+The largest function in this ranking so far. Materializes a ~440-byte virtual "snapshot" of a live entity into
+param_2: copies the vtable pair (the destination is itself a virtual object — proxy pattern), resolves packed handles
+against sibling registry `DAT_14abbe7c0` and **repacks them** (index from slot address/stride, bucket byte at obj+0x30,
+presence tag bits [20:11] — confirming the handle layout from batches 5/9/13), performs a LOCK()-guarded
+**refcounted pointer transfer** (decrement old via vtable slot 1, destroy at slot +0x10 when it reaches 0; increment
+new at +8), runs ~14 **virtual predicate queries with devirtualized fast paths** (vtable slots +0x48/+0x78/+0x80/
++0x90/+0x98/+0x140/+0x148/+0x2d0/+0x348/+0x398/+0x3a0/+0x3b0/+0x3b8/+0x408/+0x410/+0x490/+0x498) each setting a
+flag byte/bit in the +0x1b1..+0x1ba region, type-switches sub-builders on `(int)param_1[5]` (values 3/4/5/6 select
+different data paths — a **kind discriminator**), does SIMD vector sign-checks via vcmpps/vmovmskps, checks global
+config vs DAT_14a9b3e18 (+0x1ad8/+0x1adc), and writes a u32 "mode" field at param_2+0x38 taking values 2–0x13.
+Pattern = *"materialize a live entity into a ~440-byte virtual snapshot record (proxy carrying the source's vtable):
+repack its registry handles, transfer refcounts under lock, and stamp ~14 capability flags."* in=78 → the per-frame
+entity-state snapshot that feeds render/physics/AI consumers.
+
+**`0x144f3ef00`** (size 200, out 3, **in-degree 78**) — **query-result record init by entity ID.**
+Field 0 = `FUN_144f3f020(*(u32*)(param_2+0x9c))` (**fourth confirmation of the +0x9c entity-ID offset**), field 1
+from `FUN_144f3efd0`, field 2 from the thread record at TLS+0x1448 (or 0), then sentinels (0, −1,
+0x7fffffffff = max-index). Pattern = *"initialize a query-result record keyed by entity ID, with a per-thread context
+field and a max-index sentinel."* in=78 → frequent query setup.
+
+**`0x145290d80`** (size 230, out 2, **in-degree 77**) — **second registry allocator (`DAT_148fe1088`).**
+Structurally identical to batch 13's `0x1452dfc40`: ABA CAS on [4], sentinel 0x1fffe (vs 0x1ffff in the sibling
+table), live count at [2], presence bits OR'd from the bucket mask at [6], vtable-slot-3 growth path when the free
+list is empty — and it uses **the same ctor `FUN_14004c030`**, confirming both tables are instances of one registry
+class. Differences: slots store the object pointer directly (`*slot = param_2`, previous owner saved at slot+8, owner
+handle updated), and it calls vtable slot 1 on the object to get a type index; if < 0x3e (62) it sets bit (idx>>5)
+in a **62-bit category bitmap** at owner+8. Pattern = *"allocate a live slot in the second registry instance,
+storing object pointers directly and tracking a per-owner 62-category bitmap."* in=77 → likely the entity/world-object
+registry, vs batch 13's more generic handle registry.
+
+### Reading of the set (inferred)
+
+Batch 14 maps the **entity snapshot/proxy layer**: how live entities get materialized into per-frame records
+(`0x145072460`, the largest function in this ranking — a ~440-byte virtual proxy with repacked handles, locked
+refcount transfer, and ~14 capability flags), the state blocks that back them (`0x1451d17a0`, tied to batch 12's
+TLS+0x12a8 bound record), priority selection among candidates (`0x145162240`'s 0x6bb7d1b6 magic code), and a
+**second registry instance** (`DAT_148fe1088`) sharing the class — same ctor, ABA scheme, and presence bitmap — with
+the central `DAT_14abbf370`. The +0x9c entity-ID offset is now confirmed four times. None of this is UMA-specific;
+it is the native CPU reference profile any port must keep correct.
+
 ## Method note
 
 Ranked by in-degree among functions not yet documented (size ≥ 150 to skip thunks), from `focus_all.tsv`. The keyword
 score column is empty for all of these (`-`) — confirming they are literal-free and only discoverable by degree. Next
-candidates in the same ranking: `0x1451d17a0` (size 790, out 2, **in 81**), `0x145162240` (size 284, out 1,
-in 79), `0x145072460` (size 4370, out 31, in 78), `0x144f3ef00` (size 200, out 3, in 78), `0x145290d80`
-(size 230, out 2, in 77).
+candidates in the same ranking: `0x144f412b0` (size 296, out 1, **in 76**), `0x14517a290` (size 432, out 3,
+in 76), `0x1453c08a0` (size 234, out 6, in 76), `0x145478e80` (size 246, out 6, in 76), `0x144fb42c0`
+(size 283, out 6, in 75).
