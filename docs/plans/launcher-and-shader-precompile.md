@@ -137,3 +137,45 @@ model 6.5 while the translated shaders need 6.6 — *"the game's pipelines are
 refused."* Installing it changed the drop counts from spiking (253, 1302, 2053,
 420 with 178/97/25/4 being made) to steady (344, 353, 324, 388 with **0 being
 made**). See [PLAYING.md](../PLAYING.md); fetch with `tools/get-d3d12.sh`.
+
+
+---
+
+# Verified 2026-12-07: the slow-map promotion works
+
+First clean-GPU run with the change, from the library's own save line:
+
+```
+host pipeline library saved bytes=993080 early=2144 made=1325 loaded=1121 started_early=3573
+```
+
+| figure | meaning |
+|---|---|
+| `early=2144` | keys read from `early-pipelines.txt` (the *used* list) |
+| **`started_early=3573`** | pipelines actually started early |
+| **difference: 1,429** | promoted by the new slow-map check — pipelines that previously compiled **on the play path** |
+| `made=1325` | compiled this run |
+| `loaded=1121` | served from the library (cache hits) |
+| library file | 734 KB -> **993 KB** |
+
+The on-screen overlay showed `SHADERS COMPILING: 1306 LEFT` at 60 fps during
+load, i.e. the work is being done up front with a progress indicator instead of
+as mid-play stalls. The recording lines through this run read
+`0.0 ms waiting for pipelines`, against the `86.9 ms waiting for pipelines`
+measured before the change.
+
+## Instrumentation gap in the patch, worth fixing
+
+The log line `title pipelines to start early pipelines=2144` counts **only** the
+early file. The slow-map promotion happens inside `wanted_early()` and is not
+counted there, so that line understates the real early set by the 1,429 above.
+`started_early` is the figure to read; the "to start early" line should either
+include the slow keys or say that it does not.
+
+## The trade, stated plainly
+
+This moves cost from play to load. The load screen now compiles ~1,400 more
+pipelines than before. That is the intended bargain -- a longer load once, in
+exchange for not stalling 86.9 ms in a frame during play -- but it is a trade,
+not a free win, and anyone who prefers the old behaviour sets
+`LEONIDA_EARLY_SLOW=0`.
