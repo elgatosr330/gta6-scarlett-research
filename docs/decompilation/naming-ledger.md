@@ -59,7 +59,7 @@ The WC streaming arena (`&DAT_1471c2808`) uses vtable `0x1461883a0`. See
 | `0x14221a620` | `arena_alloc` | **vtable `+0x00`** — the real allocator: lock `DAT_1471bfa88` → `FUN_1410ca6d0(this+0x38, max(1,a2), a3?:0x10)` → returns `[this+0x20]+offset` (or 0 on `-1`) | observed |
 | `0x14221a690` | `arena_state_guard` | **vtable `+0x30`** — cheap predicate: fails (`int3`) if `[this+0x4c]==0` or `([this+0x40][N]+8 & 0x3ffffff)==0`; not an allocator | observed |
 | `0x142219620` | `uma_arena_alloc_worker` | guarded dispatch of slot `+0x30` under lock `DAT_1471be5d8` (name is a misnomer — it validates, does not allocate); Ghidra truncated its epilogue at a trailing `int3` | observed |
-| `0x1410ca6d0` | `arena_core_alloc` | core paged/bump body called by `arena_alloc`; returns an offset or `-1` | inferred |
+| `0x1410ca6d0` | `arena_core_alloc` | **best-fit free-list block allocator** over 20-byte page descriptors at `this+0x8`; each descriptor's word@+8 packs a low-22-bit (`0x3ffffff`) size/next-free field with bit 26 = free flag; align-rounds `(size+align-1)&~(align-1)`, exact-fit fast path, returns `-1` on fail. Shares the same descriptor array `arena_state_guard` validates | observed |
 | `0x14221a4f0` | `uma_arena_bucketed_ctor` | heap-table entry 0 class; multi-tier/bucketed allocator, vtable `PTR_FUN_1462fc060`, registers sub-regions via `0x141cf0cb0` | observed |
 | `0x141cf0cb0` | `arena_register_subregions` | registers sub-regions with growing strides (`8, 0x10, 0x18, 0x20, …`) | observed |
 | `0x141d14170` | `uma_general_heap_ctor` | heap-table entries 4/5 class; ~0x12xx-byte state object, constant `1000` at +0x127c → general heap | observed |

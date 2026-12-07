@@ -128,7 +128,27 @@ state, it does *not* itself allocate. Two caveats:
    maintains, patching it out would buy nothing; the interesting lever remains *coarsening what leonida
    tracks* for the WC heap base (`DAT_1471c2808`), a runtime policy change, not a title patch.
 
-## 7. Confidence + DMCA
+## 7. The shared page-descriptor array (observed — `arena_core_alloc` `0x1410ca6d0`)
+
+Reading the core allocator body (`FUN_1410ca6d0`, 1280 B, called by slot `+0x00`) shows it and the
+guard operate on **the same data structure**:
+
+- An array of **20-byte (0x14) page/block descriptors** at `this+0x8` (`param_1[1]`).
+- Each descriptor's dword at **+8** packs a low-**22-bit** field (`& 0x3ffffff`) that serves as both a
+  **size/length** and a **next-free pointer**; **bit 26** (`>> 0x1a & 1`) is the free/allocated flag.
+- `arena_core_alloc` is a **best-fit free-list search**: it walks the chain via those low-22-bit
+  next-pointers, alignment-rounds the request as `(size + align - 1) & ~(align - 1)` with
+  `align = max(4, param_3)`, keeps the best fit, takes an exact-fit fast path, and returns `-1`
+  (`0xffffffff`) on failure. `this+0x30` caches the smallest block size seen.
+- The guard's check — `([this+0x40][N] + 8) & 0x3ffffff != 0` — is validating **exactly this**
+  descriptor array (same stride, same offset, same mask). So slot `+0x30` asserts the free-list
+  invariant before/around an allocation; it is a consistency check, not memory movement.
+
+This confirms the arena's per-allocation cost is a short best-fit walk over a small descriptor list —
+cheap. It does **not** account for the ~5 GB/frame of watched traffic; that remains a leonida-side
+page-tracking cost (see §6).
+
+## 8. Confidence + DMCA
 
 - **Observed:** vtable slot map (§2); full disassembly of `0x14221a690`, `0x14221a620`, `0x142219620`
   (§3–5); the uncarved-gap fact (§1). All read directly from binary bytes.
