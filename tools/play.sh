@@ -40,6 +40,20 @@ if nvidia-smi --query-compute-apps=process_name --format=csv,noheader 2>/dev/nul
     sleep 5
 fi
 
+# --- 1b. REQUIRED: Microsoft's D3D12 Agility SDK ----------------------------
+# leonida's translated shaders need shader model 6.6. The Direct3D 12 that
+# Wine/vkd3d presents stops at 6.5, and without a newer runtime beside
+# leonida.exe the log says "the game's pipelines are refused" -- it gates
+# whether pipelines can be created at all, it is not a tuning knob.
+# tools/get-d3d12.sh fetches it from nuget.org with hash verification.
+if [ ! -f "$HOME/tools/mandy/scripts/D3D12/D3D12Core.dll" ]; then
+    echo "  !! D3D12Core.dll is MISSING -- Direct3D 12 will stop at shader model 6.5"
+    echo "  !! and the game's pipelines will be refused."
+    echo "  !! Run:  bash tools/get-d3d12.sh"
+    echo "  !! Continuing in 5s (Ctrl-C to abort)…"
+    sleep 5
+fi
+
 # --- 2. The Wine wrapper ----------------------------------------------------
 # Flatpak Wine with the NVIDIA GL extension wired onto LD_LIBRARY_PATH and
 # __EGL_VENDOR_LIBRARY_FILENAMES. Without those, vkd3d falls back to lavapipe
@@ -96,6 +110,7 @@ cat <<EOF
   prefix : $PFX
   game   : $(basename "$GAME")
   log    : $LOG
+  d3d12  : $([ -f "$HOME/tools/mandy/scripts/D3D12/D3D12Core.dll" ] && echo "Agility SDK present (shader model 6.6)" || echo "MISSING — pipelines will be refused")
   set    : WINEDLLOVERRIDES, DXVK_CONFIG, 3 ray-tracing defaults — and nothing else.
            Every one is backed by a measurement; see the comments in this file.
   NOT set: the ~45 other LEONIDA_* exports (inert, unmeasured, or falsified),

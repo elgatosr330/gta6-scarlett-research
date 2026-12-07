@@ -38,6 +38,27 @@ Also required, and not something a script can set: **Microsoft's
 `d3dcompiler_47.dll` and DXVK's `dxgi.dll` must be in the prefix.** The
 overrides select native; they do not supply the files.
 
+### And Microsoft's D3D12 Agility SDK — this one gates pipelines entirely
+
+```sh
+bash tools/get-d3d12.sh      # fetches D3D12Core.dll from nuget.org, hash-verified
+```
+
+leonida's translated shaders need **shader model 6.6**. The Direct3D 12 that
+Wine/vkd3d presents stops at **6.5**, and without a newer runtime beside
+`leonida.exe` the log says:
+
+> Direct3D 12 here stops at shader model 6.5, and the translated shaders need
+> 6.6. Without `…/D3D12/D3D12Core.dll` **the game's pipelines are refused**.
+
+Found missing on this machine on 2026-12-07 — it had been absent the whole
+time, which is a candidate explanation for the `dropped N without a host
+pipeline` counts in our frame statistics. After installing it the warning is
+gone. Upstream ships `Get-D3D12.cmd` / `scripts/get-d3d12.ps1` for this, both
+Windows-only; `tools/get-d3d12.sh` is the same fetch, version and hashes on
+Linux. The DLL is a Microsoft redistributable and is **not** committed here —
+same rule as `d3dcompiler_47.dll`: document the method, ship no binaries.
+
 ## Rules that matter for stability
 
 1. **Run the unpatched `game_scarlett_master.exe`.** A patched exe fails the
