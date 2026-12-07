@@ -99,12 +99,17 @@ See [`subsystems/focus-analysis/fps-pacing.md`](subsystems/focus-analysis/fps-pa
 | `0x1425a57b0` | `audio_frame_timer` | couples the audio clock to the frame loop (shared with audio) | observed |
 | `0x145c0af10` | `metadatastore_timer_updater` | `updateTimersInOldLocation`; high-degree hub refreshing internal timers on the update tick (low confidence as an FPS lever) | observed |
 
-## Locks / low-level helpers (inferred from call pattern)
+## Locks / low-level helpers (observed)
+
+**Not** Win32 `CRITICAL_SECTION` — a **custom reentrant user-mode spinlock**. Lock object layout:
+word@+0 = owner thread-id in the high 32 bits; +8 (`[2]`) = recursion count; +0x10 (`[1]`) = waiter queue.
 
 | address | name | purpose (one line) | conf |
 |---|---|---|---|
-| `0x140004b40` | `critsec_enter` | `EnterCriticalSection(&lock)` wrapper — called with a lock-object pointer as the sole arg | inferred |
-| `0x144d9dab0` | `critsec_leave` | `LeaveCriticalSection(&lock)` wrapper — pairs with `critsec_enter` | inferred |
+| `0x140004b40` | `spinlock_enter_reentrant` | acquire: if owner==current thread (TLS-cached id) just bump recursion@+8; else spin-claim (`owner<<32\|1`) and yield via `FUN_144f4b620` when contended | observed |
+| `0x144d9dab0` | `spinlock_leave_reentrant` | release: decrement recursion@+8; on 0, spin-release the owner word and wake one waiter via `FUN_1400062d0` | observed |
+| `0x144f4b620` | `spinlock_yield` | contention back-off called from `spinlock_enter_reentrant` (likely `SwitchToThread`/`Sleep`) | inferred |
+| `0x1400062d0` | `waiter_signal` | wakes a queued waiter on release (condition-variable / event signal) | inferred |
 
 ## Globals (data symbols)
 
