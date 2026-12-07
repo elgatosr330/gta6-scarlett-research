@@ -168,3 +168,72 @@ diagnostic run, not a playable configuration.
 it explicitly is respected. Given that `LARP_CARD_TIMES` did not reach the
 process from `linux.env`, prefer the prefix registry route
 (`pfx/pfx/user.reg`, `[Environment]`) for this test too.
+
+## DECISIVE: the artifact survives with every replacement off (2026-12-07)
+
+Ran `LARP_SHADER_REPLACE=0`, confirmed in the log:
+
+    shader replacements: off (LARP_SHADER_REPLACE=0), every shader is the
+    translation's
+    'shader replaced' lines: 0   (the previous run: 87)
+
+The artifact was **unchanged** - the same bright horizontal blocks on a deck
+railing, road, grass and the character, at 14 fps / 73.7 ms / 10,602 draws.
+
+This run removed more than intended, which makes the negative result
+stronger. Five programs do not translate at all and their draws were dropped
+outright:
+
+    shader: does not translate, its pipelines' draws are dropped
+      error=converter shader.dxil v2: GFX10 code at 0x1e70:
+            a descriptor read only as data is not supported
+
+    002e93a6cc2aa355  CS_TraceShadowRays_Half
+    07c93bfb77fecebb  CS_TraceShadowRays_Full
+    0e64f14fae060d04  CS_TraceShadowRays_Quarter
+    96ccb14ef981fd85  CS_TraceShadowRays_Eighth
+    dbdbf36298727135  TraceShadowRays_FullAdaptive
+
+Those are the core shadow ray tracers, and they have hand-written
+replacements precisely because the translator cannot handle them.
+
+### What this falsifies
+
+- **A replacement shader causes the artifact.** None were loaded; it persisted.
+- **The shadow ray-tracing path causes it.** The five primary shadow tracers
+  were not executing at all, and the other 31 shadow programs ran as plain
+  translations. It persisted.
+- **`LARP_NVIDIA_SHADOW_REPLACE=od|0` would have found it.** That switch
+  governs one program of thirty-one, and the whole replacement set is now
+  ruled out anyway. The originally proposed test would have proved nothing.
+
+### What remains
+
+The artifact is in **larp's translation of the console's code**, not in any
+hand-written replacement and not in the shadow path.
+
+Inside the translation, the leading candidate is unchanged and now carries
+the weight alone: the console's wave64 compute programs are run as **two host
+waves of 32** on NVIDIA (`emit/mod.rs:272`, `emit/lower.rs:585`), and
+`wave_local` (`emit/lower.rs:1556`) decides when each host wave may stand
+alone instead of exchanging through LDS. Its documented shortcut:
+
+> `v_readfirstlane` of a value that differs between lanes is taken as it is
+> (this host wave's first lane)
+
+On the console that broadcasts lane 0 of 64; split in two, the upper host
+wave broadcasts **lane 32** instead. Wrong values across half a wave, in
+32-lane blocks. The artifact measures roughly 8 x 4 pixels = 32 lanes.
+
+### The next test
+
+No runtime knob exists - `host.rs:3121` takes the wave width from the
+device's `WaveLaneCountMax`, and `LARP_HOST_MAX_WAVE` is read only by the
+offline `translate` subcommand. Testing this needs a local build that forces
+the conservative path, i.e. makes `emit/mod.rs:556` never choose
+`with_local_waves` so every console wave64 program uses the two-wave LDS
+exchange.
+
+If the blocks vanish with local waves forced off, the cause is proven and the
+fix is a correction to `wave_local`'s shortcut rather than a global
+disabling (the local-wave path exists for speed).
