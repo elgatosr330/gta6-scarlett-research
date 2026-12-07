@@ -206,3 +206,149 @@ query coverage is close to complete.
 `count=0` - a zero-element view, which is why the host refuses it. Fired once,
 at 22:31:01, on entering the world. Still unexplained; low priority while it
 stays at one occurrence.
+
+# Part 2: full module review (game still running, 22:43)
+
+Every module that logged, reviewed. Volumes: `host` 1762, `heapfeed` 1096,
+`framewaits` 660, `cardzones` 440, `tablefill` 220, `descriptor::stage::ways`
+220, `reflex` 136, `shader_replace` 88, `shadow` 57, then small ones.
+
+## The stutter has a measured cause: CPU<->GPU serialisation
+
+`framewaits` (which `LARP_CARD_TIMES` also switched on) measures the title's
+own frame chain. Three scenes, same figures - a proper control:
+
+| scene | fps | fence avg | fence max | blocking wait on frame event |
+| --- | --- | --- | --- | --- |
+| loading 22:27 | ~70 | 1.21 ms | 4.50 ms | 8.89 ms |
+| cutscene 22:36 | 60 capped | 5.08 ms | 10.71 ms | 15.97 ms |
+| heavy world 22:33 | 15-44 | 12.23 ms | **71.96 ms** | 13.83 ms |
+
+"from the title's signal of a fence to the fence's value" peaking at **71.96
+ms** matches the longest present interval (71.7 ms) and the largest
+frame-to-frame jump (55.5 ms). In the cutscene the 15.97 ms wait **is** the
+60 fps cap - the title is ahead, which is healthy. In the heavy scene it is
+not a cap: the card is idle ~80% of the frame while the CPU waits up to 72 ms
+for a fence.
+
+Both sides idle, each waiting on the other. The draw histogram shows the
+shape directly - draws recorded per millisecond after present:
+
+    0 0 11 40 46 21 1 0 0 0 ... 0 1 513
+        |__119 draws in 7 ms__|          |__513 draws "later" (>47 ms)__|
+    ExecuteCommandLists begun: 2.6 in ms 0, then 0.8 in the last bucket
+
+A burst of work, a ~40 ms gap, then the bulk. With only **3.5
+`ExecuteCommandLists` per frame for 4,504 draws**, the frame round-trips
+instead of pipelining.
+
+## Where the CPU time goes per frame
+
+`heapfeed` - the title's graphics heap mirrored into one card buffer. Its own
+docs: the bytes "are taken from title memory into upload memory **at once, on
+the caller's thread**", and ahead of every submission the queued copies go to
+the copy queue and "the submission's queue **waits for them**".
+
+    8.8 sends of 5,248.9 copies per frame
+    coalesced: 830 begin before, 85 at it, 1,007 within 64 bytes,
+               3,212 within 4096, 105 further -> 114.0 blocks
+
+`tablefill` - descriptor tables from the title's fills:
+
+    5,896 fills noted per frame; 5,358 transient tables built, 73 persistent
+    52,462 entries, 14,094 views named by their bytes' place in the heap view
+    3,613 binds made 17,919 entries readable
+
+So each frame costs roughly **5,200 synchronous memcpys plus 5,400 descriptor
+tables totalling 52,000 entries**, before the card can proceed. That is the
+translation layer's structural cost and the reason the GPU starves. It also
+explains `between lists: a submission sent and not begun, behind a wait for
+the copy queue 1.166 ms` in the card-time report.
+
+## Async compute is switched off deliberately, and that is probably right
+
+`larp::subrender` at startup: "recording threads: 8 ... **async compute off**".
+It is not conditional - `apps/larp/src/subrender.rs:794`:
+
+    patch("async compute's switch", s.async_compute.rva, s.async_compute.old,
+          &with_last(&s.async_compute, &[0]))?;
+
+larp rewrites the title's `g_rdev_async_compute_enabled_q` from 1 to 0 every
+run. The line above it assigns the context slot mask as `(1 << threads) - 1`,
+so the added recording threads take the slots async compute would need: it is
+a trade, 3 extra recording threads for the title's async compute.
+
+Given the measured bottleneck is CPU-side submission, not GPU throughput,
+trading async compute away for recording threads is likely the better side of
+that trade here. The idle `compute queue 0.00 ms in 0 kinds` is a symptom of a
+deliberate choice, **not an unexploited lever**.
+
+### And the recording threads are already maxed
+
+`LARP_SUBRENDER_WORKERS` looked like a lever - the CPU runs at only 2.5 of 16
+cores during play - but `apps/larp/src/subrender.rs` caps it:
+
+    // Eight at most: a recording thread's context takes a bit of a byte.
+    let Some(threads) = asked((BUILT + s.added.len().min(MAX_ADDED)).min(8))
+
+The log confirms 8 are already running (the build's 5 plus 3 added, index
+bytes 21/22/23). **No headroom.**
+
+## All six perf fast-paths are already on
+
+    LARP_OPT_LIST_REUSE            command-list reset/recycle fast path
+    LARP_OPT_COPY_BATCH            copy-upload batching & coalescing
+    LARP_OPT_VIEW_MIRROR           descriptor view mirror fast path
+    LARP_FAST_HEAP_TABLES          fast heap table cache
+    LARP_OPT_RELEASE_HELD          non-blocking release_held + bounded COM reaper
+    LARP_OPT_SKIP_UNTOUCHED_LISTS  skip submitting untouched title command lists
+
+Nothing left switched off on that front.
+
+## Audio is healthy - the original quest looks resolved under larp
+
+The whole reason this project started was audio cutouts and an Opus stall
+under mandy/leonida. This run:
+
+    audio decoder connected streams=256 memory=1064960 options=1
+    audio memory for the title from our allocator mb=401 at=0xd85f0000
+    audio decoder: first packet decoded process=1 frames=648 bytes=160
+    XMA decoder: thread (LARP_XMA_PRIORITY) priority=1
+    first coprocessor command of this kind: 2, 5, 18, 7
+
+No stall, no cutout, no error, in 20 minutes. Worth confirming by ear rather
+than by log, but nothing in the layer is complaining.
+
+## Smaller facts worth keeping
+
+- `frame interval: asked by the title interval=16.667ms` - the title asks for
+  60 fps; the cutscene hitting exactly 60.0 is the title's own pacing.
+- `xmem: reserved low-4GiB cushion for 32-bit title allocations
+  at=0x41be0000 size_mb=512`
+- `LARP_TITLE_MEMORY=title|process` is set to `title=false`.
+- `larp::hooks` installs three range-allocator fixes: the free-node check
+  rejecting the -1 link ("the merge's wild write is unreachable from there"),
+  the slot ensure running under the allocator's lock ("the race between
+  workers is gone"), and a nodes/watermark report (capacity 5,603, watermark
+  2,800).
+- `larp_hle::vehicle`: keyboard driving on (W/S gas/brake), camera
+  auto-center hook installed, F8 cycles auto/off/on.
+- `larp_game::prompts::hook`: key caps drawn into the icon movie (26,769
+  bytes) so prompts show keyboard keys.
+- DLSS: NGX core from `C:\Windows\System32\_nvngx.dll`, preset M, flags
+  0x4b, hdr=true, depth_inverted=true, auto_exposure=true. Frame generation
+  available at 2x (DLSS/FSR) and up to 6x (MVFG) but off as configured.
+
+## What this review changes about priorities
+
+1. **The artifact is unaffected by any of this.** It appears in a 139-draw
+   cutscene at a locked 60 fps. Still a correctness question, still pointing
+   at the wave64 -> 2x wave32 lowering (Part 1).
+2. **Performance work should target submission latency, not shaders.** The
+   card does 12.6 ms of work in a 66 ms frame; fence round-trips reach 72 ms;
+   the per-frame cost is ~5,200 copies and ~5,400 descriptor tables. Nothing
+   in the shader path can recover a frame that is spent waiting.
+3. **The obvious knobs are already pulled** - all six perf flags on,
+   recording threads at the cap of 8, async compute traded away on purpose.
+   Remaining gains would need changes inside the layer (fewer round-trips per
+   frame, or copies moved off the caller's thread), not configuration.
