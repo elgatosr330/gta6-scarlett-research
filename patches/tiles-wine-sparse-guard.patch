@@ -1,0 +1,57 @@
+--- /tmp/claude-1000/-home-cj-Documents-gta6-scarlett-research/06c1285d-3d69-4259-8087-5f66f74ee562/scratchpad/tiles.rs.orig	2026-12-06 22:08:06.907606435 -0800
++++ d3d12/crates/leonida-gpu/src/tiles.rs	2026-12-06 22:08:52.960304036 -0800
+@@ -94,7 +94,32 @@
+             )
+         };
+         let tier = options.TiledResourcesTier.0;
+-        let on = asked.is_ok() && tier >= 2;
++        // Reserved resources drive vkd3d's sparse binding (`UpdateTileMappings`
++        // -> `vkQueueBindSparse`), which maps and unmaps GPU virtual address
++        // space at every chunk. On NVIDIA under Wine/Proton that path has taken
++        // the whole machine down: the kernel reports
++        //   intermapRegisterDmaMapping: Failed to insert new mapping node
++        // with `gpu_vaspace.c` asserts (reported by the CNF/larp fork on an RTX
++        // 5070 Ti, driver 620.73, Proton + vkd3d; `larp-gpu/src/sparse.rs:216`).
++        // That fork disables reserved buffers under Wine by default for this
++        // reason.
++        //
++        // We are an NVIDIA card under Flatpak Wine, so the same hazard applies.
++        // `LEONIDA_LEVELS_ON_DEMAND` is off by default and we have never set
++        // it, so this is a guard against enabling it later rather than a fix
++        // for anything observed. `LEONIDA_WINE_SPARSE=1` overrides, for anyone
++        // who wants to test it deliberately.
++        let wine_sparse_ok = std::env::var("LEONIDA_WINE_SPARSE").ok().as_deref() == Some("1");
++        let wine_blocks = on_wine() && !wine_sparse_ok;
++        if wine_blocks && asked.is_ok() && tier >= 2 {
++            tracing::warn!(
++                tier,
++                "tiled resources REFUSED under Wine: vkd3d sparse binding has crashed NVIDIA \
++                 hosts machine-wide (intermapRegisterDmaMapping). Set LEONIDA_WINE_SPARSE=1 to \
++                 allow it anyway."
++            );
++        }
++        let on = asked.is_ok() && tier >= 2 && !wine_blocks;
+         tracing::info!(
+             tier,
+             on,
+@@ -105,6 +130,20 @@
+     })
+ }
+ 
++/// Whether we run under Wine (its ntdll exports `wine_get_version`). Mirrors
++/// `leonida_hle::modules::xmem::on_wine`, which is `pub(crate)` to that crate.
++fn on_wine() -> bool {
++    static WINE: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
++        use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress};
++        // SAFETY: plain lookups in ntdll, always loaded.
++        unsafe {
++            let ntdll = GetModuleHandleA(c"ntdll.dll".as_ptr().cast());
++            !ntdll.is_null() && GetProcAddress(ntdll, c"wine_get_version".as_ptr().cast()).is_some()
++        }
++    });
++    *WINE
++}
++
+ fn parse_floor(value: Option<&str>) -> u64 {
+     value
+         .and_then(|v| v.trim().parse::<u64>().ok())
