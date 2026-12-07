@@ -727,10 +727,83 @@ slot allocator (`0x14517a290`) that sets bit 0x20 in the same dirty-byte family 
 tying the +0x12xxx offset cluster to one large per-entity state structure. None of it is UMA-specific; it is native
 CPU reference behavior any port must keep correct.
 
+## Batch 16 (in-degree 74 → 70)
+
+**`0x1452445a0`** (size 245, out 1, **in-degree 74**) — **SIMD normalize with threshold fallback + NR-refined rsqrt.**
+The input float4 sits at param_2[0]; it is shuffled into (y,z,x,w) and (z,x,y,w) forms, then a transformed
+vector is built from the constant set _DAT_14615bd00..c (one lane = y·a + x·1.0f, the others single-component ×
+const). The result is squared, its w-lane zeroed (vblendps mask 8), and horizontally summed (vhaddps×2) to a
+squared length; **if that length < threshold DAT_146159ec4 it recomputes the transform with an alternate constant
+set _DAT_14615af60..c** — a degenerate-case fallback projection. Normalization is then sign-XOR'd via
+DAT_145fc6f10, run through `vrsqrtps`, and refined by one Newton-Raphson step with coefficient DAT_145fc6f08
+(classic rsqrt NR: `(f²·len·c − c)·f + f`), zeroed for non-positive lengths via vcmpps/vmovmskps. The output record
+is 3×float4: [0] the normalized transformed vector, [1] the original input, [2] a bilinear derived combination.
+Pattern = *"normalize a float4 (with a degenerate-case fallback projection) using an rsqrt + one NR refinement,
+emitting the unit vector, the source, and a derived term."* in=74 → per-frame vector normalization on a hot path.
+
+**`0x145464ab0`** (size 205, out 2, **in-degree 73**) — **linked-list scan for first flagged node + index→address resolve.**
+param_1 is the output record; the list head is at param_1+0x18 with a next-pointer at node+0x20. Mode A (byte
+param_1+0x10 == 1): walk until a node whose flag byte **+0x8b != 0 AND char +0x4c != 1**. Mode B: skip leading nodes
+with +0x8b == 0 and stop at the first flagged one. On selection it stores the flag byte → param_1+0xc, the node
+pointer → param_1+0x30, and computes `param_1+0x38 = (u16)(node+0x70) × *(int*)(ctx+0x14) + *(ctx+8)` where ctx =
+`FUN_145165400()` — a global stride-table context performing an index→address conversion. Pattern = *"scan a
+linked list for the first active/flagged node and resolve its packed index to an address through a global
+stride table."* in=73 → frequent "find the current flagged entry" scan.
+
+**`0x1454d6430`** (size 342, out 6, **in-degree 73**) — **central-registry SLOT REPLACEMENT (rebind).**
+The replacement sibling of batch 13's allocator `0x1452dfc40`: it is a no-op if *param_1 == param_2; otherwise it
+locks the registry (`FUN_140004b40` on DAT_14abbf350), **releases the old handle via teardown `FUN_1452dfd90`** (the
+one step batch 13's allocator lacks), stores the new handle, and runs the ABA CAS loop on DAT_14abbf370[4]
+(sentinel −2) with live count [2]+1, presence-bitmap set at [5], and a vtable-slot-3 growth path when the free list
+is empty. It initializes the slot with the shared ctor `FUN_14004c030` + element init `FUN_1450cb0c0(slot, param_1,
+partner_u16)` and performs **bidirectional pairing via the u16 at handle+8** (the same scheme as batch 13), then
+unlocks. Pattern = *"rebind an object's live registry slot to a new handle: tear down the old one, ABA-safely take
+a fresh slot, and re-pair it bidirectionally."* in=73 → core "rebind object to world" operation.
+
+**`0x14587b740`** (size 247, out 5, **in-degree 72**) — **registry slot FREE + pair unlinking.**
+Locks the registry; takes a packed u16 slot index (param_2 & 0xffff), validates its presence bit in the
+DAT_14abbf370[5] bitmap, and locates the slot. It reads the partner u16 at slot+8: if != 0xffff and the partner is
+live it **writes my +0xa value into the partner's +0xa** (unlinking the pair from the other side); then, if that
++0xa value is itself a live partner index, it writes back the old +8 value (restoring the partner link). It calls
+`FUN_145515410` (free-list push — batch 7's teardown family) and, when plVar4[3] != 0, the dtor `FUN_140189080`
+(batch 7's documented registry dtor), then unlocks. Pattern = *"free a live registry slot: unlink its bidirectional
+partner from both sides, push it back to the free list, and run the element dtor."* in=72 → the release side that
+completes the registry lifecycle (alloc b13 / replace b16 / **free+unlink here**).
+
+**`0x144fa06b0`** (size 1483, out 12, **in-degree 70**) — **world-position resolver via packed handle + type switch.**
+The largest function in this batch. It validates a packed handle from `*(param_1[2]+8)` against sibling registry
+`DAT_14abbe7c0`: rejects sentinel index 0x1ffff; bucket = handle>>11 & 0x1f; requires a non-null bucket, presence
+tag bits [20:11] matching handle>>16, and the slot bit set in the bucket mask. It then **switches on
+`(int)*param_1[1] << 0x19 >> 0x19`** (a sign-extended small type code): case 0 fetches two pointers from object
++0x58/+0x60 and transforms via `FUN_144dc3790`; case 1 does the same plus a **full 4×4 matrix multiply** of the input
+float4 against rows at object +0x20..+0x6c; cases 2/4 are a plain copy of the input float4 (identity); case 3 is the
+complex path — if object byte **+0x30 == 3** it tries `thunk_FUN_144fa1030(entity-ID at obj+0x9c)` →
+`FUN_1403e2d30`/`FUN_1403e2be0` (with an all-positive-input fast path via a vcmpps/vmovmskps `(~mask & 7) == 0`
+check, else it builds a local matrix and multiplies); otherwise virtual dispatch: calls the vtable slot at +0xa8
+(devirtualized fast path for FUN_144e258a0), then a `FUN_14014b540` lookup, falling back to vtable slot **+0x290**,
+then `FUN_14002cac0`/`FUN_140047dc0`, or the `FUN_1400746e0` → `FUN_144fb4f10` / **`FUN_145026220`** (batch 12's
+transform builder) path. Returns a packed u32 {found:1, data:7+}. Pattern = *"given a validated registry handle and
+a type code, resolve an object's world position/transform — identity copy, rigid transform, full matrix multiply,
+or a virtual/entity-ID dispatch."* in=70 → the per-frame "give me this object's world position/transform"
+dispatcher; ties together handle validation, the +0x9c entity ID, the +0x30 type byte, and batch 12's transform
+builder.
+
+### Reading of the set (inferred)
+
+Batch 16 completes two maps. The **registry lifecycle is now closed**: allocation (`0x1452dfc40`, b13), replacement/
+rebind (`0x1454d6430`), and free+unlink (`0x14587b740`) all operate on `DAT_14abbf370` with the same ABA counter,
+presence bitmap, shared ctor `FUN_14004c030`, element init/teardown family, and bidirectional u16 pairing — a
+complete alloc→rebind→free cycle for "objects bound to the world." The other two are per-frame workhorses: a SIMD
+normalize with a degenerate-case fallback (`0x1452445a0`) and a linked-list flagged-node scan with index→address
+resolution (`0x145464ab0`). The standout is `0x144fa06b0`, the **world-position dispatcher** — it is where handle
+validation, the +0x9c entity ID (sixth confirmation), the +0x30 type byte, and batch 12's transform builder all meet,
+and its type switch (identity / rigid / full-matrix / virtual) is the single per-frame "where is this object" entry
+point. None of it is UMA-specific; it is native CPU reference behavior any port must keep correct.
+
 ## Method note
 
 Ranked by in-degree among functions not yet documented (size ≥ 150 to skip thunks), from `focus_all.tsv`. The keyword
 score column is empty for all of these (`-`) — confirming they are literal-free and only discoverable by degree. Next
-candidates in the same ranking: `0x1452445a0` (size 245, out 1, **in 74**), `0x145464ab0` (size 205, out 2,
-in 73), `0x1454d6430` (size 342, out 6, in 73), `0x14587b740` (size 247, out 5, in 72), `0x144fa06b0`
-(size 1483, out 12, in 70).
+candidates in the same ranking: `0x144e6b090` (size 164, out 3, **in 69**), `0x14551dd20` (size 2613,
+out 9, in 69), `0x1453c7f30` (size 174, out 2, in 68), `0x14541e760` (size 157, out 1, in 67),
+`0x144da5ae0` (size 1258, out 1, in 66).
