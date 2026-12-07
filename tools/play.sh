@@ -98,6 +98,51 @@ export LEONIDA_BVH_MISS=1
 export LEONIDA_RT_RESOLVE=1
 export LEONIDA_ACTIVATE_RAYS=1
 
+# --- 5b. VERIFIED BY UPSTREAM: the light stand-in and its companions --------
+#
+# CORRECTION 2026-12-07. The first version of this file set only what *we* had
+# verified and dropped everything else. That was wrong: upstream's own defaults
+# are themselves measured, and dropping them broke the picture.
+#
+# play-nvidia.ps1:280-283, verbatim:
+#   "the light stand-in stays on while the rays are off. Off, with every ray
+#    missing, SHADE WENT BLACK AND THE SKY WHITE (run n1, 453 frames); on, the
+#    same view is lit as on the console."
+#
+# That is exactly what we saw: a night scene with the ground black and geometry
+# unlit. With LEONIDA_BVH_MISS=1 every ray misses, so the stand-in is not
+# optional -- it IS the indirect light.
+export LEONIDA_AMBIENT=0.8          # what the title left, kept up to AMBIENT_MOST x the estimate
+export LEONIDA_AMBIENT_MOST=2
+# Fog bounded by 1.5x the light around; a NaN a shader writes is zeroed before
+# the blur and upscaler spread it.
+export LEONIDA_AMBIENT_AIR=1.5
+export LEONIDA_NAN_SCRUB=1
+# Reflections no brighter than half the room's light. Without it every glossy
+# texel holds the sky of its missed ray: upstream saw "eyes glowed white and
+# wooden floors indoors had an oily white sheen with dark streaks".
+export LEONIDA_REFLECT_MOST=0.5
+# Glass/particle/dust light capped at 4x ambient. Without it the title's volume
+# holds the open sky everywhere: "white specks all over every room".
+export LEONIDA_AMBIENT_ALPHA=4
+# The tonemap's samplers filter linearly where they would point-sample.
+# Without it the colour grading came out in bands (33 steps over 14 stops).
+export LEONIDA_STATIC_SAMPLERS_LINEAR=PS_Composite
+
+# --- 5c. Upstream's measured performance defaults ---------------------------
+# Each carries a measurement in play-nvidia.ps1; none is our invention.
+export LEONIDA_THIN=1
+export LEONIDA_JOIN_PARTS=8
+export LEONIDA_UPLOAD_AHEAD=1
+export LEONIDA_THIN_THREADS=6          # 6 not 8: frame median -0.83/-0.94 ms (two runs)
+export LEONIDA_TEXTURE_HASH_BACKOFF=1  # frame median -1.67/-0.76 ms, no late/wrong texture
+export LEONIDA_EARLY_DEPTH=1
+export LEONIDA_PLACED_TITLE=1
+export LEONIDA_PIPELINE_WAIT_MS=10000
+export LEONIDA_DYNAMIC_SLOTS=524288
+export LEONIDA_SHOW_AFTER=1
+export LEONIDA_D3D12_DRED=faults       # faulting address only; 'light' kept the card 89% busy vs 83%
+
 # --- 6. Log ------------------------------------------------------------------
 # LEONIDA_LOG is overloaded: leonida reads it as a tracing FILTER, our tooling
 # uses it as a PATH. A path is rejected as a directive and falls through to
@@ -111,7 +156,9 @@ cat <<EOF
   game   : $(basename "$GAME")
   log    : $LOG
   d3d12  : $([ -f "$HOME/tools/mandy/scripts/D3D12/D3D12Core.dll" ] && echo "Agility SDK present (shader model 6.6)" || echo "MISSING — pipelines will be refused")
-  set    : WINEDLLOVERRIDES, DXVK_CONFIG, 3 ray-tracing defaults — and nothing else.
+  set    : the two DLL overrides, DXVK vendor honesty, and upstream's own
+           measured defaults: ray tracing, the light stand-in, and its
+           performance set. Each has a measurement beside it in this file.
            Every one is backed by a measurement; see the comments in this file.
   NOT set: the ~45 other LEONIDA_* exports (inert, unmeasured, or falsified),
            LEONIDA_OUTPUT (crashes the title), LEONIDA_LEVELS_ON_DEMAND

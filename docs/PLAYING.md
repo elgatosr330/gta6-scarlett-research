@@ -7,6 +7,26 @@ backed by a measurement, and nothing else.
 bash tools/play.sh            # or: bash tools/play.sh /path/to/game_scarlett_master.exe
 ```
 
+## Correction, 2026-12-07: "verified by us" is not the same as "safe to remove"
+
+The first version of this profile set only what **we** had measured and dropped
+everything else, including upstream's own defaults. That broke the picture:
+a night scene rendered with the **ground black and geometry unlit**.
+
+`play-nvidia.ps1:280-283` says why, in its own words:
+
+> the light stand-in stays on while the rays are off. Off, with every ray
+> missing, **shade went black and the sky white** (run n1, 453 frames); on, the
+> same view is lit as on the console.
+
+With `LEONIDA_BVH_MISS=1` every ray misses, so the ambient stand-in is not a
+tuning knob -- **it is the indirect light**. Dropping it removed the lighting.
+
+The rule this profile now follows: *our* unverified additions come out;
+**upstream's measured defaults stay in**, with their measurement quoted beside
+them. The mistake was treating "we have not verified it" as "it is unjustified",
+when the justification existed and had simply not been read.
+
 ## Why a separate script
 
 `launch_tuned.sh` carries ~49 `LEONIDA_*` exports accumulated over many
