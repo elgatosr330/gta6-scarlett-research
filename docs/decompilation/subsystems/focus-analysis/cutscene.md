@@ -37,6 +37,41 @@ not here.
   map of every animation-scene handler — useful for finding which handlers do CPU work per frame if
   animation blending ever shows up in profiling. No unified-memory interaction observed here.
 
+## Runtime observation: video-texture re-upload lag (log evidence, Dec 5 run)
+
+Complements the decompilation analysis above with **runtime** evidence from a run where real cutscene
+video *was* present and decoding (so this is not the faux-fallback black-video case — here the texture
+is populated, just stale). Source: leonida `draw` warnings in the run log; no game content reproduced.
+
+**Signature.** Repeated warnings of the form:
+`a texture picked by index changed after the last usual look (LEONIDA_HEAP_RECHECK_EVERY): uploaded again`
+with a fixed small size. Measured over one ~64 s intro-cutscene window:
+
+| fact | value |
+|---|---|
+| Re-uploads in window | **140** (over 16:49:37 → 16:50:41, ≈64 s) |
+| Dominant slots | three — `135` (46×), `129` (43×), `141` (40×) — all **55,552 bytes** (≈54 KB) |
+| Rotation | fixed interleave `141 → 135 → 129 → …` every re-upload |
+| `late=` field | climbs **monotonically 1 → 149** across the window (+1 to +3 per upload) |
+| Other sizes | 2,211,840 B (×6) and 8,294,400 B (×3) — larger cutscene textures, re-uploaded occasionally |
+
+**Interpretation.** The intro cutscene is **video decoded in real time into a fixed set of ~54 KB
+texture slots**. leonida does not invalidate these per frame; it rechecks on a render-frame cadence
+(`LEONIDA_HEAP_RECHECK_EVERY`). Because the port renders far slower than the video's own frame rate,
+the recheck finds the texture changed only after several video-frames have already been written — and
+`late=` (video-frames-worth of content advanced since last upload) grows without bound. The displayed
+cutscene is therefore **perpetually stale and jumping**, which matches the owner's "buggy intro
+cutscene" report.
+
+**Consequence / fix direction (leonida-side, no game patch).** This is a tracking-cadence problem in
+leonida, not a game-binary defect: a video-texture slot that advances in real time needs per-frame
+invalidation (or a recheck cadence decoupled from render frames) during playback. Characterized here
+per the brief's "do not change code for it yet" — the measurement is the deliverable.
+
+**Relation to the faux-fallback hypothesis.** The two are distinct failure modes: (a) faux fallback →
+*no* video texture content at all (audio only); (b) this finding → real video content present but
+*stale* due to recheck lag. A given run exhibits whichever applies; the Dec 5 log shows (b).
+
 ## Architecture summary (inferred)
 
 A movie is named → resolved by the loader (`0x14189e980`) against `movies/` + `movievariations`, with a
