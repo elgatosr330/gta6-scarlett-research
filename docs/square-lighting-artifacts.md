@@ -237,3 +237,80 @@ exchange.
 If the blocks vanish with local waves forced off, the cause is proven and the
 fix is a correction to `wave_local`'s shortcut rather than a global
 disabling (the local-wave path exists for speed).
+
+## FALSIFIED: the local-waves shortcut (2026-12-07, later)
+
+Built larp with a runtime switch, `LARP_NO_LOCAL_WAVES=1`
+(`crates/larp-shader/src/emit/lower.rs`, guarding both `with_local_waves` and
+`with_local_waves_any`), so every console wave64 compute program takes the
+form where the two host waves exchange through group memory instead of each
+standing alone. Replacements on, one variable changed.
+
+**The artifact was unchanged** - the same bright horizontal blocks on the
+character's shoulders, an umbrella and the deck.
+
+### What this falsifies, precisely
+
+`wave_local`'s documented `v_readfirstlane` shortcut is **not** the cause.
+Forcing the conservative exchange path everywhere changed nothing.
+
+### What it does not falsify
+
+`LARP_NO_LOCAL_WAVES` does not stop the wave64 -> 2 x wave32 **split**; the
+programs still run as two host waves of 32, they only stop skipping the
+exchange. If the exchange path is itself wrong, this test could not show it.
+The broader wave family stays open but is weaker now, since the exchange form
+is the conservative one that is supposed to be correct.
+
+Three programs fail to translate with the switch on ("a lane mask exchanged
+where not every lane runs is not supported"):
+`CS_ShadowRenderTiledMiscHairAlphaPPPC`, `CS_ShadowRenderTiledMiscHairPPPC`,
+`CS_ShadowRenderTiledCascadesAlphaPPPC`. They are shadow variants, and the
+earlier replacements-off run already showed that removing far more shadow
+work does not remove the artifact, so their absence does not explain the
+result either way.
+
+### The wave path's real cost (and a correction)
+
+| run | fps | frame | draws | ms on GPU |
+| --- | --- | --- | --- | --- |
+| baseline, clean GPU | 15.5 | 64.5 ms | 4,976 | 0.0 |
+| no-local-waves, clean GPU | 11.5 | 87.2 ms | 11,427 | 3.8 |
+| no-local-waves, **llama-server running** | 0.5 | 1953 ms | 13,059 | 420.7 |
+
+An earlier reading of the third row as "forcing the exchange path costs ~100x
+and makes the GPU the bottleneck" was **wrong**. LM Studio's `llama-server`
+had started at the same minute as that launch and was holding 12,078 MiB on
+GPU 0 (of 16,311) plus 7,708 MiB on GPU 1 - the game was starved of VRAM. With
+the card free the same configuration runs at 11.5 fps with 3.8 ms of GPU wait,
+still CPU-bound. The cost is real but modest.
+
+This is the second time in this project that the local AI's VRAM use has
+produced a false performance diagnosis; check `nvidia-smi
+--query-compute-apps` before attributing any slowdown.
+
+## Status after both controls
+
+Ruled out by measurement, not argument:
+
+- DLSS (predates it, per the user)
+- the view-heap null slots (the write-past-the-end diagnostic fired zero times)
+- resource and timing pressure (artifact in a 139-draw cutscene at a locked 60 fps)
+- every hand-written replacement (artifact survived with all 87 off)
+- the shadow ray-tracing path (artifact survived with its core programs dropped)
+- `wave_local`'s local-waves shortcut (artifact survived with it forced off)
+
+Still open, in rough order of promise:
+
+1. The two-wave **exchange** form itself, or some other part of the wave64
+   lowering that both tested paths share.
+2. Something outside the shader lowering entirely - a buffer fed wrong.
+   `heapfeed` performs ~5,200 copies a frame into one card buffer, on the
+   caller's thread; a mis-placed copy would put garbage in a region and show
+   as bright rectangles over surfaces. The once-fired null UAV
+   (`format=39 raw=true width=182452224 count=0`) sits in this family.
+3. Tiled/clustered lighting structures, which would explain the block shape
+   without any wave involvement.
+
+The 8 x 4 block measurement that motivated the wave theory is still
+unexplained, but it is no longer evidence for the mechanism that was tested.
