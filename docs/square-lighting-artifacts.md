@@ -101,3 +101,70 @@ The running binary is a local build (census logging added to
 programs that are not replaced and should not alter emitted code, but that is
 reasoning, not measurement. `larp.exe.stock` is preserved next to it, so a
 swap is the control if the shadow test comes back clean.
+
+## Refinement: the shadow replacements are mostly *ray-traced and tiled*
+
+Naming the replaced programs (`tools/shader-names.sh`, which mines
+`shaders/replace/<hash>.<stage>.hlsl` headers) changes the shape of this
+investigation. Of the 87 programs larp replaced in the crashed run, **31 are
+shadow programs**, and they are overwhelmingly ray-traced and tiled:
+
+    RTShadowTrace32TemporalHQ_OneOver8RPP_TiledFarOnly
+    RTShadowTrace32TemporalHQ_OneOver4RPP_Tiled
+    RTShadowTrace32HQ_TiledFarOnly
+    CS_RTDistantShadowTrace32_Tiled_d6296256_Wrapped
+    CS_RTDistantShadowTraceTemporalUpsample4X32_Tiled
+    CS_RTDistantShadowTraceLeakPlugTemporalUpsample4X32_Tiled
+    CS_TraceShadowRays_Checkerboard
+    TraceShadowRays_Fullres
+    IrradianceCache_ShadowTrace[_WithFar]
+    LaserLightShadowRaytracing
+    ... (31 total)
+
+Three things in those names matter:
+
+- **`_Tiled`** on nearly all of them. A tiled program that goes wrong goes
+  wrong in tile-sized rectangles.
+- **`FarOnly` / `RTDistantShadow`** - dedicated distant-geometry paths. The
+  clearest screenshot of the artifact is a *distant treeline*.
+- **`OneOver2RPP` / `OneOver4RPP` / `OneOver8RPP`** plus
+  `TemporalUpsample4X` and `LeakPlug` - these trace a fraction of a ray per
+  pixel and reconstruct the rest temporally. Sparse tiled sampling with a
+  temporal upsample is the standard way to get blocky lighting when the
+  reconstruction is fed something it does not expect.
+
+### The earlier test was too narrow
+
+`LARP_NVIDIA_SHADOW_REPLACE` selects the load of exactly one program,
+`191ecaed66eea3b1` (`CS_ShadowRenderTiledCascades_9945271c_Wrapped`) - the
+**rasterized** cascade shader. It does not touch the other 30. A null result
+from that switch would therefore have said much less than first described
+here: it would rule out one program of thirty-one.
+
+### Better control, already built for this
+
+`shader_replace.rs:300` documents a switch whose stated purpose is this exact
+question:
+
+> `LARP_SHADER_REPLACE=0` (or `off`): no replacement is read and every shader
+> is the translation's, **to tell a fault that goes with a replacement from
+> one that does not** without moving the folder.
+
+Test ladder, one variable at a time, same scene (the river treeline):
+
+1. `LARP_SHADER_REPLACE=0` - all 87 replacements off.
+   - artifacts gone -> a replacement causes them; bisect the 31 shadow ones
+   - artifacts remain -> replacements are innocent; look at the translation
+     or the RT path itself
+2. only if (1) implicates a replacement: `LARP_NVIDIA_SHADOW_REPLACE=od|0`
+   to test the one rasterized cascade program, then narrow among the RT
+   shadow set.
+
+Expect (1) to cost performance and possibly correctness elsewhere - the
+replacements exist for good reasons, including the host ray queries. It is a
+diagnostic run, not a playable configuration.
+
+`run.sh:203` only fills `LARP_SHADER_REPLACE` in when it is unset, so setting
+it explicitly is respected. Given that `LARP_CARD_TIMES` did not reach the
+process from `linux.env`, prefer the prefix registry route
+(`pfx/pfx/user.reg`, `[Environment]`) for this test too.
