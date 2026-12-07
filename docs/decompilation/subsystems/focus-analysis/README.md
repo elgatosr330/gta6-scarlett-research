@@ -40,6 +40,7 @@ per the DMCA guardrail that derived indexes stay local; only these distilled doc
 - [memory-xmem.md](memory-xmem.md) — **mission-critical**: the full unified-memory layer and how it maps to the discrete-GPU copy problem.
 - [xmem-flag-decode.md](xmem-flag-decode.md) — decodes every `XMemVirtualAlloc` flag word; proves there are exactly **3 write-combined allocations** and classifies all ~25 sites by leonida's watch predicate (the static half of Tier-1 #2).
 - [wc-heap-consumers.md](wc-heap-consumers.md) — the single WC heap, chased forward to its arena ctor and consumers.
+- [paged-arena-vtable.md](paged-arena-vtable.md) — resolves the paged/WC-arena vtable `0x1461883a0`: slot `+0x30` is a cheap `int3` state-guard (not an allocator), slot `+0x00` is the real alloc; unblocks slot-targeted patching and confirms the arena path is not the per-frame cost.
 - [streaming-refresh-consumers.md](streaming-refresh-consumers.md) — the `(0,5)` general-heap allocation chain; proves it is one-shot init, not per-frame churn.
 - [audio-thread.md](audio-thread.md) / [wasapi-mixer.md](wasapi-mixer.md) — the APU pump thread and the WASAPI mixer pacing question.
 - [rendering.md](rendering.md) — 146 registered render features + meshlet / tiled-lighting / RT / culling hubs.
