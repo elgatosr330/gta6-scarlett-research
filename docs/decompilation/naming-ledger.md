@@ -11,7 +11,7 @@ addresses, names, sizes, flag/constant words, API/import names only; **no decomp
 no binaries**. Mark each row's confidence: `observed` (read directly from bytes/decompile) or `inferred`
 (role assigned from context).
 
-**Coverage so far:** ~35 functions + ~10 globals across audio(APU), memory(XMem/UMA), and the paged/WC arena.
+**Coverage so far:** ~53 functions + ~10 globals across audio(APU), memory(XMem/UMA + paged/WC arena), rendering hubs, and FPS/frame-pacing.
 The remaining 364k functions are un-named; this ledger grows as naming work proceeds (see
 [`subsystems/focus-analysis/subsystem-map.md`](subsystems/focus-analysis/subsystem-map.md) for what's left).
 
@@ -64,6 +64,40 @@ The WC streaming arena (`&DAT_1471c2808`) uses vtable `0x1461883a0`. See
 | `0x141cf0cb0` | `arena_register_subregions` | registers sub-regions with growing strides (`8, 0x10, 0x18, 0x20, …`) | observed |
 | `0x141d14170` | `uma_general_heap_ctor` | heap-table entries 4/5 class; ~0x12xx-byte state object, constant `1000` at +0x127c → general heap | observed |
 | `0x14221a4e0` | `uma_arena_atexit` | `atexit` handler for the free-list chain | observed |
+
+## Rendering — hubs (observed, from the focus doc)
+
+The renderer is a **string-named feature registry**: 146 passes/effects are looked up by name through one
+function. See [`subsystems/focus-analysis/rendering.md`](subsystems/focus-analysis/rendering.md) for the full inventory.
+
+| address | name | purpose (one line) | conf |
+|---|---|---|---|
+| `0x141adcc20` | `render_feature_lookup` | the string-named feature registry; all 146 render features are looked up by name through this one function | observed |
+| `0x142478440` | `renderer_bootstrap` | creates the D3D12 device (`D3D12XboxCreateDevice`), references `XboxBvhBuilder`, reserves XMem arena; highest out-degree in the render set | observed |
+| `0x145523fd0` | `mesh_type_dispatcher` | maps a mesh id → `skinned`/`preskinned`/`meshlets`/`skinnedmeshlets`/`tessellated`/… path (in-degree 6) | observed |
+| `0x140cbd110` | `tiled_deferred_lighting_init` | registers `deferred_lighting`, `deferred_volume`, `tiled_lighting(_standard)` via the feature registry | observed |
+| `0x14374f390` | `render_target_pass_registry` | builds the named G-buffer + aux target list (97 passes/materials, each suffixed `_draw`); largest fn in the render set | observed |
+| `0x142490110` | `rt_as_build_a` | RT acceleration-structure build via `ID3D12GraphicsCommandList6` + `…_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_BATCHED` | observed |
+| `0x140fe4e50` | `rt_as_build_b` | RT AS build (cont.) | observed |
+| `0x142490a20` | `rt_as_build_c` | RT AS build via `ID3D12GraphicsCommandList8` + `…_STRUCTURE_DESC` | observed |
+| `0x140ea6c60` | `rt_as_build_d` | RT AS build (cont.) | observed |
+| `0x140cc1f50` | `cascade_shadow_maps` | `cascadeshadows_rendering`, `shadtexture_wdcascade` | observed |
+| `0x1415eaf50` | `screenspace_shadow_config` | `screenshadow%s.raylength/samples min/max` config | observed |
+
+## FPS / frame pacing (observed, from the focus doc)
+
+The frame loop is a clean **enter → construct → update → present → exit** bracket with a throttle governor.
+See [`subsystems/focus-analysis/fps-pacing.md`](subsystems/focus-analysis/fps-pacing.md).
+
+| address | name | purpose (one line) | conf |
+|---|---|---|---|
+| `0x145e57da0` | `frame_lifecycle_bracket` | `enterframe`/`frameconstructed`/`exitframe`/`update`; the per-frame enter/construct/exit bracket | observed |
+| `0x141bce860` | `frame_present_tick` | `enterframe`/`frameconstructed`/`exitframe`/**`userpresent`**; wraps the Present call at frame end | observed |
+| `0x1456329c0` | `frame_throttle_governor` | logs `"was throttled"`; the frame-rate governor that caps/paces when over budget | observed |
+| `0x1443a6420` | `framebuffer_count_set` | `driversettings_numframebuffers_gen9`; sets triple/N-buffering depth | observed |
+| `0x1423c1290` | `fps_counter_asset` | `persistent_assets/fps_counter` | observed |
+| `0x1425a57b0` | `audio_frame_timer` | couples the audio clock to the frame loop (shared with audio) | observed |
+| `0x145c0af10` | `metadatastore_timer_updater` | `updateTimersInOldLocation`; high-degree hub refreshing internal timers on the update tick (low confidence as an FPS lever) | observed |
 
 ## Locks / low-level helpers (inferred from call pattern)
 
