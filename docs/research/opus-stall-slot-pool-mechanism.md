@@ -141,3 +141,78 @@ grep -rl FUN_144f20ad0 "$D"          # walk callers by symbol
 
 The raw `full_disasm/` could not do this: it is missing a chunk entirely and has
 a 6.5% instruction shortfall from linear-sweep desync.
+
+
+---
+
+# Follow-up 2026-12-06: the pool is actively managed, and release runs off teardown
+
+Two things found after the mechanism write-up, both from the decompile.
+
+## The pump passes a "slots are scarce" flag
+
+`apu_submit_pending_queue` has **two** queues, pumped by `0x144f208e0`:
+
+```c
+FUN_144f20990(&DAT_149ae8c70, 0);                                 // queue 1, always
+FUN_144f20990(&DAT_149ae8c80, DAT_149ae8c6c < DAT_149ae8c84);     // queue 2
+```
+
+`DAT_149ae8c6c` is the free-slot count and `DAT_149ae8c84` is a **low-water
+threshold**. The second argument is the `char param_2` that triggers
+`FUN_1443a7770(...)` -- a re-prioritisation pass over the queue -- at the top of
+the loop. So the title itself treats the 128 slots as a scarce resource with a
+documented-by-construction low-water mark. That is strong corroboration that
+pool pressure is a real operating condition, not a theoretical one.
+
+## Release is driven by object teardown, not by a timer
+
+`apu_enqueue_deactivate` (`0x144f20900`) has exactly one caller, `0x144f20630`,
+which sweeps a list (`DAT_149ae8948`, count `DAT_149ae8950`) and dispatches on a
+handler pointer at `+0x70`:
+
+```c
+if (*(code **)(lVar10 + 0x70) == FUN_1456e7ce0) {
+    if      (pcVar3 == FUN_144f20900) { FUN_144f20900(plVar2); }   // DEACTIVATE
+    else if (pcVar3 == FUN_140092580) { ... }
+}
+```
+
+This is a **deferred-destruction sweep**: objects being retired have their
+handler invoked, and for audio objects that handler enqueues DEACTIVATE. Slot
+release therefore rides on **object teardown**. If teardown stalls or objects
+stop being retired, slots are never returned and the pool drains one stream at a
+time.
+
+`apu_enqueue_reset` (`0x140048390`) has **no direct callers** at all (it appears
+in 6 files, all as an address rather than a call), so it is presumably dispatched
+through the same pointer-comparison mechanism. That matters because the drain
+loop's RESET release path (`result.kind == 5 && state == 2`) may therefore never
+fire in practice, leaving **DEACTIVATE as the only release path**.
+
+## What was ruled out, from leonida's side
+
+leonida's result delivery is **correct**: all five command kinds
+(ACTIVATE/DEACTIVATE/PROCESS/NOTIFY/RESET) fall through to a single
+`state.results.push_back(result)` with `result.id = id`, so the kind is
+preserved and ordering is global and FIFO. The earlier worry that leonida might
+reorder or drop a result, trapping a stream in `state == 3`, is **not supported
+by the source**.
+
+## Instrumentation added
+
+`patches/apu-lost-wakeup-and-instrumentation.patch` now also counts **commands
+received per kind** and reports them on the watchdog's own 2 s tick and on every
+"not calling the APU" warning:
+
+```
+apu watchdog: alive ... activate=N deactivate=N process=N notify=N reset=N
+apu watchdog: THE TITLE IS NOT CALLING THE APU ... deactivate=N reset=N process=N
+```
+
+**The reading that settles it:** if `deactivate` stops advancing shortly before
+`process` stops, the pool starved and the chain is confirmed end to end. If
+`deactivate` keeps advancing while `process` stalls, the pool is not the cause
+and the stall is upstream of submission -- in which case the next instrument is
+the `stall.rs` / `stacks.rs` port, which says what the audio thread is actually
+blocked on.

@@ -1,5 +1,5 @@
 --- /tmp/claude-1000/-home-cj-Documents-gta6-scarlett-research/06c1285d-3d69-4259-8087-5f66f74ee562/scratchpad/apu.rs.orig	2026-12-04 15:43:42.825607889 -0800
-+++ d3d12/crates/leonida-hle/src/modules/apu.rs	2026-12-04 17:19:43.670643605 -0800
++++ d3d12/crates/leonida-hle/src/modules/apu.rs	2026-12-06 21:54:20.716844300 -0800
 @@ -268,8 +268,10 @@
          streams,
          memory = input.memory,
@@ -11,7 +11,7 @@
      let connection = Arc::new(Connection {
          memory,
          layout,
-@@ -304,6 +306,106 @@
+@@ -304,6 +306,135 @@
      }
  }
  
@@ -44,6 +44,28 @@
 +static APU_BAD_PACKET: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 +static APU_BAD_ARG: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 +static APU_FRAMES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++
++/// Commands received, per kind, indexed by `CommandId::kind`
++/// (1=ACTIVATE 2=DEACTIVATE 3=PROCESS 4=NOTIFY 5=RESET); slot 0 counts kinds
++/// outside that range.
++///
++/// Why these matter (decompile, 2026-12-06): the title gates Opus submission on
++/// a **128-entry slot pool**. `apu_slot_acquire` (`0x144f20a60`) hands a stream
++/// a slot and `apu_slot_release` (`0x144e64eb0`) returns it, and the release is
++/// driven **from the result drain** on exactly two paths -- a RESET result with
++/// the stream in state 2, or a DEACTIVATE result. The pump
++/// (`0x144f208e0`) even passes `free_count < threshold` as a "slots are scarce"
++/// flag. So if DEACTIVATE/RESET traffic dries up, the pool starves and the
++/// title stops submitting PROCESS entirely -- which is the stall we see.
++///
++/// RESET (`0x140048390`) has no direct callers in the decompile, so DEACTIVATE
++/// is expected to carry the releases. If these counters show DEACTIVATE falling
++/// to zero before a stall, the pool-starvation explanation is confirmed.
++static APU_KINDS: [std::sync::atomic::AtomicU64; 6] = [
++    std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0),
++    std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0),
++    std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0),
++];
 +
 +/// Whether this hit should be logged: every power of two, then every 1000th.
 +fn apu_notable(n: u64) -> bool {
@@ -85,7 +107,9 @@
 +                            polls,
 +                            decoded,
 +                            frames = APU_FRAMES.load(Relaxed),
-+                            bad_packet = APU_BAD_PACKET.load(Relaxed),
++                            deactivate = APU_KINDS[2].load(Relaxed),
++                            reset = APU_KINDS[5].load(Relaxed),
++                            process = APU_KINDS[3].load(Relaxed),
 +                            "apu watchdog: THE TITLE IS NOT CALLING THE APU (audio thread blocked outside it)"
 +                        );
 +                    } else {
@@ -101,6 +125,11 @@
 +                        tracing::info!(
 +                            polls_per_tick = dp,
 +                            decoded_per_tick = dd,
++                            activate = APU_KINDS[1].load(Relaxed),
++                            deactivate = APU_KINDS[2].load(Relaxed),
++                            process = APU_KINDS[3].load(Relaxed),
++                            notify = APU_KINDS[4].load(Relaxed),
++                            reset = APU_KINDS[5].load(Relaxed),
 +                            frames = APU_FRAMES.load(Relaxed),
 +                            bad_packet = APU_BAD_PACKET.load(Relaxed),
 +                            bad_arg = APU_BAD_ARG.load(Relaxed),
@@ -118,7 +147,7 @@
  pub extern "system" fn XApuEnqueueCommand(
      handle: *mut Connection,
      command: *const CommandId,
-@@ -323,6 +425,16 @@
+@@ -323,6 +454,16 @@
          return INVALID_STREAM;
      }
      if state.queued[stream] >= connection.per_stream {
@@ -135,7 +164,7 @@
          return QUEUE_FULL;
      }
      let mut result = ApuResult {
-@@ -369,8 +481,50 @@
+@@ -369,12 +510,59 @@
              // SAFETY: a process command is this struct.
              let command = unsafe { command.cast::<Process>().read_unaligned() };
              match decoder {
@@ -188,7 +217,16 @@
              }
          }
          _ => return INVALID_COMMAND,
-@@ -449,11 +603,34 @@
+     }
++    // `CommandId` is `repr(C, packed)`, so the field must be copied out before
++    // it can be compared -- a reference to it would be unaligned.
++    let kind = id.kind;
++    APU_KINDS[if (1..=5).contains(&kind) { kind as usize } else { 0 }]
++        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+     state.queued[stream] += 1;
+     state.commands = state.commands.wrapping_add(1);
+     state.results.push_back(result);
+@@ -449,11 +637,34 @@
      };
      let mut state = lock(&connection);
      let Some(result) = state.results.pop_front() else {
@@ -223,7 +261,7 @@
      // SAFETY: the title passes room for one result.
      unsafe { out.write_unaligned(result) };
      S_OK
-@@ -464,6 +641,17 @@
+@@ -464,6 +675,17 @@
          return 0;
      };
      let state = lock(&connection);
