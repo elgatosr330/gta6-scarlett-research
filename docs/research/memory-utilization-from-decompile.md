@@ -1,6 +1,6 @@
 # Memory utilization: what the decompile says we can stop doing
 
-**Date:** 2026-12-06. **Method:** census of every `XMemVirtualAlloc` call site in
+**Date:** 2026-12-06. **Status: Finding 1 is IMPLEMENTED and built** (`patches/xmem-write-watch-predicate.patch`); awaiting a measured run. **Method:** census of every `XMemVirtualAlloc` call site in
 the completed decompile (364,127 functions, 100% of `.text`), with the flag
 words decoded against leonida's own constants in
 `leonida-hle/src/modules/xmem.rs`. No runs; pure analysis.
@@ -177,3 +177,68 @@ because the branch is a hint about where a title-side patch could do real good
   Logging actual sizes at runtime would convert this census into a byte budget,
   and `xmem.rs:194-201` already has a `tracing::debug!` on every
   `XMemVirtualAlloc` with a null base — it just needs to be enabled and read.
+
+
+---
+
+# Implemented 2026-12-06: the corrected predicate
+
+`patches/xmem-write-watch-predicate.patch`. `xmem.rs` now reads:
+
+```rust
+let gpu_reaches = asked & GPU_ACCESS != 0;
+let cpu_writes  = asked & HOST_PROTECTION & CPU_WRITES != 0;
+if kind & MEM_RESERVE_PLACEHOLDER == 0 {
+    if cpu_writes && gpu_reaches { kind |= MEM_WRITE_WATCH; WATCHED.fetch_add(1, Relaxed); }
+    else if !cpu_writes { UNWATCHED_NO_CPU_WRITE.fetch_add(1, Relaxed); }
+    else { UNWATCHED_NO_GPU.fetch_add(1, Relaxed); }
+    // every 64 allocations: tracing::info!("xmem: write watches established")
+}
+```
+
+with `const CPU_WRITES: u32 = 0x04 | 0x08 | 0x40 | 0x80;` (`PAGE_READWRITE`,
+`PAGE_WRITECOPY`, `PAGE_EXECUTE_READWRITE`, `PAGE_EXECUTE_WRITECOPY`).
+
+### Why it is safe
+
+**The title never changes a protection after allocating.** `XMemSetProtect`,
+`XMemVirtualProtect`, `XMemProtect` and `VirtualProtect` have **zero callers
+across all 364,127 decompiled functions.** CPU writability is therefore fixed at
+allocation time, and `MEM_WRITE_WATCH` -- which can only be requested at
+allocation -- can never be needed later for a region that could not be written
+when it was made.
+
+Corollary worth recording: the **128 ms/frame of protection changes** we measure
+is **leonida's own guard mechanism**, not the title's.
+
+### Predicted effect, from the census
+
+| protect | meaning | CPU writes? | GPU reaches? | old | new | sites |
+|---|---|---|---|---|---|---|
+| `0x4` | CPU RW, no GPU | yes | no | WATCH | **skip** | 5 |
+| `0x801` | CPU `PAGE_NOACCESS`, GPU RO | **no** | yes | WATCH | **skip** | 2 |
+| `0x2004` | CPU RW + GPU RW | yes | yes | WATCH | WATCH | 2 |
+| `0x22004` | CPU RW + GPU RW | yes | yes | WATCH | WATCH | 3 |
+| `0x2404` | CPU RW + GPU RW + WC | yes | yes | WATCH | WATCH | 2 |
+
+**14 watched sites -> 7. Half the watched reservations, none of which could
+contribute a dirty page the GPU needed.**
+
+This counts *sites*, not bytes, and sites are not equal. The run below converts
+it to bytes.
+
+### How to measure it
+
+`tools/launch_memdiag.sh` enables `leonida_hle::modules::xmem=debug`, which
+turns on the existing per-allocation log at `xmem.rs:194-201` (size, kind,
+flags) for every allocation with a null base -- all 17 of them -- and surfaces
+the new counters.
+
+Read out of one run:
+
+1. `xmem: write watches established watched=N spared_cpu_cannot_write=N spared_gpu_unreachable=N`
+2. the per-allocation lines, to turn the site census into a **byte** census.
+3. then compare against a stock-binary run: **kernel asks ms/frame** and
+   **refreshes per flush** should fall; **actual copies** must stay at ~2.4 ms.
+   If copies change at all, the predicate dropped a watch that was needed and
+   the change must be reverted.

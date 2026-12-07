@@ -1,0 +1,81 @@
+--- /tmp/claude-1000/-home-cj-Documents-gta6-scarlett-research/06c1285d-3d69-4259-8087-5f66f74ee562/scratchpad/xmem.rs.orig	2026-12-06 21:34:22.474055921 -0800
++++ d3d12/crates/leonida-hle/src/modules/xmem.rs	2026-12-06 21:34:22.481232663 -0800
+@@ -69,6 +69,23 @@
+ const GPU_ACCESS: u32 = 0x800 | 0x1000 | 0x2000 | 0x4000 | 0x8000 | 0x1_0000;
+ const GPU_WRITES: u32 = 0x2000 | 0x1_0000;
+ 
++/// Host protections that let the CPU write: `PAGE_READWRITE` 0x04,
++/// `PAGE_WRITECOPY` 0x08, `PAGE_EXECUTE_READWRITE` 0x40,
++/// `PAGE_EXECUTE_WRITECOPY` 0x80.
++///
++/// A write watch reports pages the CPU dirtied. On memory the CPU cannot write
++/// it can never report one, so establishing it is pure cost: every such region
++/// still gets walked by the refresh path and still answers kernel queries.
++const CPU_WRITES: u32 = 0x04 | 0x08 | 0x40 | 0x80;
++
++/// How many reservations were given a write watch, and how many were spared
++/// because the CPU cannot write them or the GPU cannot reach them. Logged once
++/// at 64 allocations so the effect of the predicate is visible without a
++/// per-call line.
++static WATCHED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++static UNWATCHED_NO_CPU_WRITE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++static UNWATCHED_NO_GPU: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++
+ /// Whether the console's protection `protect` has the GPU reach the memory without writing it.
+ fn gpu_read_only(protect: u32) -> bool {
+     protect & GPU_ACCESS != 0 && protect & GPU_WRITES == 0
+@@ -152,12 +169,49 @@
+         // The GPU side copies only the pages the title wrote since its last
+         // copy (`leonida_gpu`, decision 0007); placeholders cannot be
+         // watched (their physical-page views are copied whole).
+-        // CPU-only memory (no GPU access bits) never goes to the card, so
+-        // watching it is pure overhead. (LEONIDA_CPU_ONLY_NO_WATCH=1)
++        //
++        // A write watch is worth establishing only where BOTH are true: the
++        // CPU can write the memory (otherwise no page can ever be reported)
++        // and the GPU can reach it (otherwise nothing needs uploading). The
++        // old test was `gpu_reaches || !LEONIDA_CPU_ONLY_NO_WATCH`, which with
++        // that switch unset -- and no launcher exports it -- is unconditionally
++        // true, so every non-placeholder reservation was watched.
++        //
++        // Measured against the title (2026-12-06, census of all 17
++        // `XMemVirtualAlloc` sites in the full decompile): 5 sites are CPU
++        // read-write with NO GPU access bits, and 2 are CPU `PAGE_NOACCESS`
++        // with GPU read-only -- the latter were watched even with
++        // LEONIDA_CPU_ONLY_NO_WATCH=1, because `gpu_reaches` is true for them
++        // (0x800 is in GPU_ACCESS) although the CPU cannot dirty a single page.
++        //
++        // Safe because the title never changes a protection after allocating:
++        // XMemSetProtect / XMemVirtualProtect / VirtualProtect have ZERO
++        // callers across all 364,127 decompiled functions, so CPU writability
++        // is fixed at allocation. (The protection changes we measure per frame
++        // are leonida's own guard mechanism, not the title's.)
+         let gpu_reaches = asked & GPU_ACCESS != 0;
+-        let no_watch = std::env::var("LEONIDA_CPU_ONLY_NO_WATCH").ok().as_deref() == Some("1");
+-        if kind & MEM_RESERVE_PLACEHOLDER == 0 && (gpu_reaches || !no_watch) {
+-            kind |= MEM_WRITE_WATCH;
++        let cpu_writes = asked & HOST_PROTECTION & CPU_WRITES != 0;
++        if kind & MEM_RESERVE_PLACEHOLDER == 0 {
++            use std::sync::atomic::Ordering::Relaxed;
++            if cpu_writes && gpu_reaches {
++                kind |= MEM_WRITE_WATCH;
++                WATCHED.fetch_add(1, Relaxed);
++            } else if !cpu_writes {
++                UNWATCHED_NO_CPU_WRITE.fetch_add(1, Relaxed);
++            } else {
++                UNWATCHED_NO_GPU.fetch_add(1, Relaxed);
++            }
++            let total = WATCHED.load(Relaxed)
++                + UNWATCHED_NO_CPU_WRITE.load(Relaxed)
++                + UNWATCHED_NO_GPU.load(Relaxed);
++            if total % 64 == 0 {
++                tracing::info!(
++                    watched = WATCHED.load(Relaxed),
++                    spared_cpu_cannot_write = UNWATCHED_NO_CPU_WRITE.load(Relaxed),
++                    spared_gpu_unreachable = UNWATCHED_NO_GPU.load(Relaxed),
++                    "xmem: write watches established"
++                );
++            }
+         }
+     }
+     // SAFETY: the title's own arguments, cleaned of console bits; the
