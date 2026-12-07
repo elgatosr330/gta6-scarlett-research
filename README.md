@@ -1,5 +1,10 @@
 # gta6-scarlett-research
 
+> **Playing it:** `bash tools/play.sh` — runs the game through **larp**
+> (LarpCity). See [docs/BASELINE.md](docs/BASELINE.md) for the current
+> setup and why it replaced mandy/leonida on 2026-12-07.
+
+
 Community reverse-engineering research on the leaked **Xbox Series (Scarlett)
 build of Grand Theft Auto VI, v1.0.2.1** — format documentation, verified
 analysis, and small tools. No game content, no keys: everything here runs

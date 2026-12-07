@@ -1,3 +1,9 @@
+> **SUPERSEDED 2026-12-07.** This describes the retired mandy/leonida
+> baseline. The current baseline is **larp** -- see
+> [BASELINE.md](BASELINE.md). Kept because the evidence tables below
+> (d3dcompiler, DXVK vendor id, the ambient stand-in, the Agility SDK)
+> are still correct and still explain how this setup behaves.
+
 # Playing GTA VI on Linux: the stable profile
 
 **Use [`tools/play.sh`](../tools/play.sh).** It sets five things, every one
