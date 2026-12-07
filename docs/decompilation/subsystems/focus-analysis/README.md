@@ -36,6 +36,9 @@ per the DMCA guardrail that derived indexes stay local; only these distilled doc
 
 ## Files
 
+> **Naming registry:** every resolved function/global is consolidated in the flat index at
+> [`../naming-ledger.md`](../naming-ledger.md) — the single source of truth for "what each address is."
+
 - [subsystem-map.md](subsystem-map.md) — **full-game map of all 13 subsystems** (the five above plus networking, ui_scripting, animation, physics, ai_gameplay, vehicles, weapons, world_streaming) + the cross-cutting load-bearing hubs.
 - [memory-xmem.md](memory-xmem.md) — **mission-critical**: the full unified-memory layer and how it maps to the discrete-GPU copy problem.
 - [xmem-flag-decode.md](xmem-flag-decode.md) — decodes every `XMemVirtualAlloc` flag word; proves there are exactly **3 write-combined allocations** and classifies all ~25 sites by leonida's watch predicate (the static half of Tier-1 #2).
