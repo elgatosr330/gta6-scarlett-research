@@ -378,3 +378,35 @@ traffic ranking.
 `0x133600000` is also worth identifying: 1,024 pieces for 0.60 MB is ~600 bytes
 per piece, the most fragmented region in the run and 44% of all pieces, with no
 parent allocation logged.
+
+
+## The fragmentation target: `0x132600000` and `0x133600000`
+
+Neither falls inside any logged `XMemVirtualAlloc` (the debug log fires only for
+null-base allocations, so these come from another path — `XMemAlloc`, a mapped
+physical range, or one of leonida's own buffers).
+
+| region | extent | pieces | MB up | bytes/piece |
+|---|---|---|---|---|
+| `0x132600000` | 16 MiB | 256 | 0.15 | ~600 |
+| `0x133600000` | 64 MiB | **1024** | 0.60 | ~600 |
+
+**Together 1,280 of 2,338 pieces — 55% of every copy operation in the run — to
+move 8% of the bytes.**
+
+That matters because of what we already measured: bandwidth is **not** the
+bottleneck (actual copies are 2.4 ms of a 278 ms frame). **Piece count is what
+costs**, through per-copy setup and the write-watch query behind each one. By
+that measure this pair outranks the graphics heap's 433 pieces, even though the
+graphics heap carries 77% of the bytes.
+
+Both extents are exact powers of two over leonida's 64 KiB page
+(`xmem.rs: const PAGE: usize = 64 << 10`): 16 MiB / 256 and 64 MiB / 1024 both
+give one piece per 64 KiB. So these are page-granular dirty reports where each
+page contributes ~600 bytes of genuine change — the classic case of tracking
+granularity far exceeding actual change.
+
+**Next step for this one:** identify the owner. It is not in the
+`XMemVirtualAlloc` census, so start from `XMemAlloc` / `XMemMapPhysicalPages`
+call sites and from leonida's own buffer allocations, and log the base of
+whatever claims that range.
