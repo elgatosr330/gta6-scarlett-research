@@ -314,3 +314,42 @@ Still open, in rough order of promise:
 
 The 8 x 4 block measurement that motivated the wave theory is still
 unexplained, but it is no longer evidence for the mechanism that was tested.
+
+## Eliminated: the title's entire lighting and shadow settings surface
+
+Cold start with the settings **verified applied** this time:
+
+    settings.ini: 20 of 103 options set: directional_shadow_quality=low,
+    global_illumination_quality=low, lighting_quality=low,
+    local_shadow_quality=low, particle_quality=low, reflection_quality=low,
+    subsurface_scatter_quality=low, volumetrics_quality=low,
+    decal_quality=low, deepsurface_quality=low,
+    directional_screen_space_shadow_quality=0, object_detail_distance=0.5,
+    small_cull_threshold=2, rt_directional_shadows=low,
+    rt_local_shadows=low, rt_lod_light_shadows=off, rt_dynamic_shadows=off,
+    volumetrics_lighting_quality=low, water_lighting_quality=low, ...
+
+(One of 21 was rejected: `ssro_sample_count` takes `1, 2, 4, 8`, not `low`.)
+
+**The artifact was unchanged.** Every lighting and shadow feature the title
+exposes is therefore ruled out.
+
+## The weakest link in the chain is DLSS
+
+Everything above was eliminated by a controlled test. **DLSS was eliminated by
+the user's recollection** ("bug was here prior to dlss") and never by a run
+with the upscaler off.
+
+It also fits the appearance better than anything remaining: the artifact is
+screen-aligned horizontal bars of displaced, brighter content, which is what a
+temporal upscaler produces when fed bad motion vectors or depth. DLSS has been
+on (`balanced`, preset M, render 2224x1248 -> output 3840x2160) in every run
+where the artifact was seen.
+
+**Next test, and it is cheap:** `LARP_UPSCALER=""` (or `off`) from a cold
+start. `run.sh` exports this one, so linux.env is enough. One variable, no
+rebuild. If the blocks go, the hunt is over and the question becomes which
+input DLSS is being handed wrongly. If they stay, the upscaler is finally
+eliminated by measurement and the cause is structural inside larp -- the
+wave64 exchange path, or a mis-fed buffer (heapfeed's ~5,200 copies a frame),
+being the leading candidates.
