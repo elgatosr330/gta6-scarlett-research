@@ -1,0 +1,405 @@
+#!/usr/bin/env python3
+"""
+name_all.py — full-corpus symbol naming pipeline for the GTA VI decompilation.
+
+DMCA-safe by design: emits only addresses, sizes, degrees, inferred names and
+short string *keywords* (never full decompiled source).
+
+Stages:
+  scan   Parallel-scan every <addr>.c in the corpus -> _scan.tsv
+         (entry, size, apis, strings, n_callees, n_data)
+  name   Apply naming tiers -> _names_all.tsv + _naming_problems.tsv
+         Tier 1 (high)   import thunks: addr from import_table.txt -> imp__<dll>__<api>
+         Tier 2 (high)   exact single-callee jump thunks        -> thunk__<target>
+         Tier 3 (medium) functions calling exactly one import API -> wraps__<api>
+         Tier 4 (medium) string-anchored                        -> str__<sanitized>
+         Tier 5 (low)    high in-degree hubs                     -> hub__<addr>
+         Everything else is logged to _naming_problems.tsv with its subsystem
+         label and signals, to be solved in one batch later.
+  report Summarise coverage per tier/subsystem -> stdout + _naming_report.md
+
+Usage:
+  python3 name_all.py scan  --corpus "$D" [--jobs 14]
+  python3 name_all.py name  --corpus "$D" --imports "$D/../import_table.txt" \
+        --edges "$D/_edges.tsv" --subsystems "$D/_subsystems.json"
+  python3 name_all.py report --corpus "$D"
+"""
+
+import argparse
+import json
+import os
+import re
+import sys
+from collections import Counter, defaultdict
+from multiprocessing import Pool
+
+# --------------------------------------------------------------------------- #
+# scan stage
+# --------------------------------------------------------------------------- #
+
+HEADER_RE = re.compile(r"//\s*function\s*@\s*([0-9a-fA-F]+)\s+size=(\d+)")
+FUN_REF_RE = re.compile(r"\bFUN_([0-9a-fA-F]{6,})\b")
+DAT_REF_RE = re.compile(r"\bDAT_([0-9a-fA-F]{6,})\b")
+STR_RE = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
+
+_api_re = None  # built in worker init from the import list
+
+
+def _worker_init(import_names):
+    global _api_re
+    names = sorted(set(import_names), key=len, reverse=True)
+    _api_re = re.compile(r"\b(" + "|".join(re.escape(n) for n in names) + r")\b")
+
+
+def _scan_one(path):
+    """Return a compact tuple for one .c file, or None on read failure."""
+    base = os.path.basename(path)
+    stem = base[:-2] if base.endswith(".c") else base
+    try:
+        if not re.fullmatch(r"[0-9a-fA-F]{6,16}", stem):
+            return None
+        with open(path, "r", encoding="utf-8", errors="replace") as fh:
+            text = fh.read()
+    except OSError:
+        return None
+
+    m = HEADER_RE.search(text[:400])
+    size = int(m.group(2)) if m else -1
+
+    apis = set()
+    if _api_re is not None:
+        apis.update(_api_re.findall(text))
+
+    strings = set()
+    for s in STR_RE.findall(text):
+        s = s.strip()
+        if 2 <= len(s) <= 64:
+            strings.add(s)
+        if len(strings) >= 8:
+            break
+
+    callees = set(FUN_REF_RE.findall(text))
+    callees.discard(stem)  # the file's own definition line is not a callee
+    n_data = len(set(DAT_REF_RE.findall(text)))
+
+    callees_s = "|".join(sorted(callees)) if len(callees) <= 2 else ""
+    return (stem, size, "|".join(sorted(apis)), "|".join(sorted(strings)),
+            len(callees), n_data, callees_s)
+
+
+def cmd_scan(args):
+    corpus = args.corpus
+    files = sorted(
+        os.path.join(corpus, f) for f in os.listdir(corpus)
+        if f.endswith(".c") and len(f) > 4
+    )
+    print(f"scanning {len(files)} files with {args.jobs} workers", flush=True)
+
+    import_names = load_import_names(args.imports) if args.imports else []
+    api_names = [api for _, _, api in import_names]
+    if api_names:
+        print(f"import API names loaded: {len(api_names)}", flush=True)
+
+    out_path = os.path.join(corpus, "_scan.tsv")
+    tmp = out_path + ".tmp"
+    n_ok = n_bad = 0
+    with open(tmp, "w", encoding="utf-8") as out:
+        with Pool(args.jobs, initializer=_worker_init,
+                  initargs=(api_names,)) as pool:
+            for i, rec in enumerate(pool.imap_unordered(_scan_one, files,
+                                                        chunksize=256)):
+                if rec is None:
+                    n_bad += 1
+                    continue
+                stem, size, apis, strings, n_callees, n_data, callees_s = rec
+                out.write(f"{stem}\t{size}\t{apis}\t{strings}\t"
+                          f"{n_callees}\t{n_data}\t{callees_s}\n")
+                n_ok += 1
+                if n_ok % 50000 == 0:
+                    print(f"  {n_ok} scanned", flush=True)
+    os.replace(tmp, out_path)
+    print(f"done: {n_ok} records -> {out_path} ({n_bad} skipped)", flush=True)
+
+
+# --------------------------------------------------------------------------- #
+# import table
+# --------------------------------------------------------------------------- #
+
+IMPORT_HDR_RE = re.compile(r"^##\s+(\S+\.dll)\s*\(", re.IGNORECASE)
+IMPORT_FN_RE = re.compile(r"^\s+0x([0-9a-fA-F]+)\s+(\S+)")
+
+
+def load_import_names(path):
+    """Return list of (addr, dll, api) triples parsed from import_table.txt."""
+    out = []
+    dll = None
+    with open(path, "r", encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            m = IMPORT_HDR_RE.match(line)
+            if m:
+                dll = m.group(1).lower()
+                continue
+            m = IMPORT_FN_RE.match(line)
+            if m and dll:
+                out.append((int(m.group(1), 16), dll, m.group(2)))
+    return out
+
+
+# --------------------------------------------------------------------------- #
+# name stage
+# --------------------------------------------------------------------------- #
+
+def sanitize(s, maxlen=48):
+    """Turn an arbitrary string into a plausible C identifier fragment."""
+    s = re.sub(r"[^0-9A-Za-z]+", "_", s).strip("_")
+    s = re.sub(r"_+", "_", s)
+    if not s:
+        return ""
+    if s[0].isdigit():
+        s = "n_" + s
+    return s[:maxlen].rstrip("_")
+
+
+def load_subsystems(path):
+    """addr(hex str) -> subsystem label."""
+    out = {}
+    if not path or not os.path.exists(path):
+        return out
+    with open(path, "r", encoding="utf-8") as fh:
+        data = json.load(fh)
+    # structure seen: dict with 'assignment' (addr->modNNNN), 'components'
+    # list of {id,label,size,...,members:[addr,...]}, 'counts'
+    comp = data.get("communities") if isinstance(data, dict) else None
+    if isinstance(comp, list):
+        for c in comp:
+            label = c.get("label", "unlabeled")
+            for a in c.get("members", []):
+                out[str(a).lower()] = label
+    return out
+
+
+def cmd_name(args):
+    corpus = args.corpus
+    scan_path = os.path.join(corpus, "_scan.tsv")
+    if not os.path.exists(scan_path):
+        sys.exit(f"missing {scan_path} — run the scan stage first")
+
+    imports = load_import_names(args.imports)
+    imp_by_addr = {f"{a:x}": (dll, api) for a, dll, api in imports}
+    imp_names = {api for _, _, api in imports}
+
+    subs = load_subsystems(args.subsystems)
+
+    # in-degree from edges
+    indeg = Counter()
+    if args.edges and os.path.exists(args.edges):
+        with open(args.edges, "r", encoding="utf-8") as fh:
+            for line in fh:
+                parts = line.split("\t")
+                if len(parts) >= 2:
+                    indeg[parts[1].strip().lower()] += 1
+
+    # existing hand-verified names must not be clobbered
+    existing = {}
+    names_path = os.path.join(corpus, "_names.tsv")
+    if os.path.exists(names_path):
+        with open(names_path, "r", encoding="utf-8") as fh:
+            next(fh, None)
+            for line in fh:
+                p = line.rstrip("\n").split("\t")
+                if len(p) >= 2 and p[1]:
+                    existing[p[0].lower()] = p[1]
+
+    names_out = []   # (entry, name, confidence, tier, evidence)
+    problems_out = []  # (entry, subsystem, problem, signals)
+    used = Counter()
+
+    def unique_name(base):
+        n = used[base]
+        used[base] += 1
+        return base if n == 0 else f"{base}_{n:04d}"
+
+    n_scan = 0
+    with open(scan_path, "r", encoding="utf-8") as fh:
+        for line in fh:
+            p = line.rstrip("\n").split("\t")
+            if len(p) < 6:
+                continue
+            n_scan += 1
+            entry = p[0].lower()
+            size = int(p[1])
+            apis = [a for a in p[2].split("|") if a]
+            strings = [s for s in p[3].split("|") if s]
+            n_callees = int(p[4])
+            n_data = int(p[5])
+            callees_s = p[6] if len(p) > 6 else ""
+            sub = subs.get(entry, "unlabeled")
+            deg = indeg.get(entry, 0)
+
+            if entry in existing:
+                continue  # hand-verified ledger wins
+
+            name = None
+            conf = None
+            tier = None
+            evidence = ""
+
+            # Tier 2: exact single-callee thunk (tiny, no data refs)
+            if (0 <= size <= args.thunk_max and n_callees == 1
+                    and n_data == 0 and callees_s):
+                tgt = callees_s.split("|")[0]
+                if tgt == entry:
+                    # recursive function, not a thunk — fall through
+                    tgt = None
+                if tgt is not None and tgt in imp_by_addr:
+                    api = imp_by_addr[tgt][1]
+                    name = unique_name(f"wraps__{sanitize(api)}")
+                    conf, tier = "high", "T2-thunk-import"
+                    evidence = f"tail-calls import {api}; size={size}"
+                elif tgt is not None:
+                    name = unique_name(f"thunk__{sub}__{tgt}")
+                    conf, tier = "high", "T2-thunk"
+                    evidence = f"single callee FUN_{tgt}; size={size}"
+
+            # Tier 3: single import API caller -> wraps__<api>
+            elif len(apis) == 1 and size >= 0:
+                api = apis[0]
+                name = unique_name(f"wraps__{sanitize(api)}")
+                conf, tier = "medium", "T3-single-api"
+                evidence = f"calls {api}; size={size}; deg_in={deg}"
+
+            # Tier 4: string-anchored
+            elif strings:
+                best = max(strings, key=len)
+                frag = sanitize(best)
+                if frag:
+                    name = unique_name(f"str__{sub}__{frag}")
+                    conf, tier = "medium", "T4-string"
+                    evidence = f"strings={len(strings)}; size={size}"
+
+            # Tier 5: hubs
+            elif deg >= args.hub_deg:
+                name = unique_name(f"hub__{sub}__{entry}")
+                conf, tier = "low", "T5-hub"
+                evidence = f"deg_in={deg}"
+
+            if name:
+                names_out.append((entry, name, conf, tier, evidence))
+            else:
+                sig = []
+                if apis:
+                    sig.append(f"apis={len(apis)}")
+                if strings:
+                    sig.append(f"strings={len(strings)}")
+                sig.append(f"size={size}")
+                sig.append(f"deg_in={deg}")
+                problems_out.append((entry, sub, "no-mechanical-name",
+                                     ";".join(sig)))
+
+    # import thunks: addresses with no .c file
+    corpus_stems = set()
+    with open(scan_path, "r", encoding="utf-8") as fh:
+        for line in fh:
+            corpus_stems.add(line.split("\t", 1)[0].lower())
+    thunk_rows = []
+    for addr, dll, api in imports:
+        a = f"{addr:x}"
+        if a in corpus_stems:
+            continue  # has a decompilation; handled by other tiers
+        thunk_rows.append((a, f"imp__{sanitize(dll[:-4])}__{sanitize(api)}",
+                           dll, api))
+    thunk_rows.sort()
+
+    names_path = os.path.join(corpus, "_names_all.tsv")
+    with open(names_path, "w", encoding="utf-8") as fh:
+        fh.write("entry\tname\tconfidence\ttier\tevidence\n")
+        for row in sorted(names_out):
+            fh.write("\t".join(row) + "\n")
+
+    prob_path = os.path.join(args.problems_out or
+                             os.path.join(corpus, "_naming_problems.tsv"), )
+    with open(prob_path, "w", encoding="utf-8") as fh:
+        fh.write("entry\tsubsystem\tproblem\tsignals\n")
+        for row in sorted(problems_out):
+            fh.write("\t".join(row) + "\n")
+
+    thunk_path = os.path.join(corpus, "_import_thunks.tsv")
+    with open(thunk_path, "w", encoding="utf-8") as fh:
+        fh.write("entry\tname\tdll\tapi\n")
+        for row in thunk_rows:
+            fh.write("\t".join(row) + "\n")
+
+    print(f"scanned {n_scan} functions", flush=True)
+    print(f"named {len(names_out)} -> {names_path}", flush=True)
+    print(f"problems {len(problems_out)} -> {prob_path}", flush=True)
+    print(f"import thunks {len(thunk_rows)} -> {thunk_path}", flush=True)
+    tier_c = Counter(r[3] for r in names_out)
+    for t, n in tier_c.most_common():
+        print(f"  {t}: {n}", flush=True)
+
+
+# --------------------------------------------------------------------------- #
+# report stage
+# --------------------------------------------------------------------------- #
+
+def cmd_report(args):
+    corpus = args.corpus
+    names_path = os.path.join(corpus, "_names_all.tsv")
+    prob_path = os.path.join(corpus, "_naming_problems.tsv")
+    tier_c = Counter()
+    sub_c = Counter()
+    total = 0
+    with open(names_path, "r", encoding="utf-8") as fh:
+        next(fh, None)
+        for line in fh:
+            p = line.rstrip("\n").split("\t")
+            if len(p) >= 4:
+                total += 1
+                tier_c[p[3]] += 1
+    n_prob = 0
+    if os.path.exists(prob_path):
+        with open(prob_path, "r", encoding="utf-8") as fh:
+            next(fh, None)
+            for line in fh:
+                n_prob += 1
+                p = line.rstrip("\n").split("\t")
+                if len(p) >= 2:
+                    sub_c[p[1]] += 1
+    print(f"named: {total}  problems: {n_prob}")
+    for t, n in tier_c.most_common():
+        print(f"  {t}: {n}")
+    print("problems by subsystem:")
+    for s, n in sub_c.most_common(12):
+        print(f"  {s}: {n}")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("scan")
+    p.add_argument("--corpus", required=True)
+    p.add_argument("--imports", default=None)
+    p.add_argument("--jobs", type=int, default=14)
+    p.set_defaults(func=cmd_scan)
+
+    p = sub.add_parser("name")
+    p.add_argument("--corpus", required=True)
+    p.add_argument("--imports", required=True)
+    p.add_argument("--edges", default=None)
+    p.add_argument("--subsystems", default=None)
+    p.add_argument("--hub-deg", type=int, default=200)
+    p.add_argument("--thunk-max", type=int, default=96)
+    p.add_argument("--problems-out", default=None)
+    p.set_defaults(func=cmd_name)
+
+    p = sub.add_parser("report")
+    p.add_argument("--corpus", required=True)
+    p.set_defaults(func=cmd_report)
+
+    args = ap.parse_args()
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()
