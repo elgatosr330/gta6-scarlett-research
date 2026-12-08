@@ -528,6 +528,15 @@ def cmd_families(args):
 # consolidate stage — merge all name sources into one authoritative view
 # --------------------------------------------------------------------------- #
 
+def _default_hand_ledger():
+    """Path to the hand-curated ledger export (docs/decompilation/named-symbols.tsv),
+    resolved relative to this script's repo root. Returns None if not found."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    repo = os.path.dirname(here)
+    p = os.path.join(repo, "docs", "decompilation", "named-symbols.tsv")
+    return p if os.path.exists(p) else None
+
+
 def cmd_consolidate(args):
     corpus = args.corpus
     # precedence: hand ledger > pipeline tiers > signature clusters
@@ -536,7 +545,27 @@ def cmd_consolidate(args):
                ("_names_family.tsv", "family"),
                ("_names_signature.tsv", "signature")]
     best = {}  # entry -> (name, confidence, tier, evidence, src)
-    rank = {"ledger": 0, "pipeline": 1, "family": 2, "signature": 3}
+    rank = {"hand_ledger": -1, "ledger": 0, "pipeline": 1, "family": 2, "signature": 3}
+
+    # The hand-curated ledger (docs/decompilation/named-symbols.tsv) is the
+    # single source of truth and must always win over pipeline-generated names.
+    # Without this, hand-verified names (e.g. spinlock_enter_reentrant) are
+    # silently masked by pipeline placeholder names (hub_007) in the output.
+    hand_ledger = getattr(args, "ledger", None) or _default_hand_ledger()
+    n_hand = 0
+    if hand_ledger and os.path.exists(hand_ledger):
+        with open(hand_ledger, "r", encoding="utf-8") as fh:
+            next(fh, None)  # header
+            for line in fh:
+                p = line.rstrip("\n").split("\t")
+                if len(p) < 2 or not p[1]:
+                    continue
+                e = p[0].lower()
+                if e.startswith("0x"):
+                    e = e[2:]
+                best[e] = (p[1], p[5] if len(p) > 5 else "high", "hand",
+                           p[4] if len(p) > 4 else "", "hand_ledger")
+                n_hand += 1
     for fn, src in sources:
         pth = os.path.join(corpus, fn)
         if not os.path.exists(pth):
@@ -655,6 +684,8 @@ def main():
     p = sub.add_parser("consolidate")
     p.add_argument("--corpus", required=True)
     p.add_argument("--subsystems", default=None)
+    p.add_argument("--ledger", default=None,
+                   help="hand-curated ledger TSV (default: docs/decompilation/named-symbols.tsv)")
     p.set_defaults(func=cmd_consolidate)
 
     p = sub.add_parser("report")

@@ -22,7 +22,7 @@ entry	name	confidence	tier	evidence	source
 1400044d0	grp__unlabeled__29730b73d1__0000	low	T6-signature	callees-group size=3	signature
 140004550	wraps__memcpy_0059	medium	T3-single-api	calls memcpy; size=696; deg_in=1	pipeline
 1400049b0	wraps__Sleep_0006	medium	T3-single-api	calls Sleep; size=386; deg_in=2	pipeline
-140004b40	hub_007	low			ledger
+140004b40	spinlock_enter_reentrant	1`) and yield via `FUN_144f4b620` when contended	hand	acquire: if owner==current thread (TLS-cached id) just bump recursion@+8; else spin-claim (`owner<<32\	hand_ledger
 140004c10	thunk__unlabeled__144dac8a0	high	T2-thunk	single callee FUN_144dac8a0; size=67	pipeline
 140004c60	thunk__unlabeled__144da6220	high	T2-thunk	single callee FUN_144da6220; size=32	pipeline
 140004c80	wraps__powf	medium	T3-single-api	calls powf; size=91; deg_in=3	pipeline
@@ -42,7 +42,7 @@ entry	name	confidence	tier	evidence	source
 140006130	thunk__unlabeled__1450b3ee0	high	T2-thunk	single callee FUN_1450b3ee0; size=56	pipeline
 140006170	hub__unlabeled__140006170	low	T5-hub	deg_in=227	pipeline
 140006180	hub_024	low			ledger
-1400062d0	hub__unlabeled__1400062d0	low	T5-hub	deg_in=462	pipeline
+1400062d0	waiter_signal	inferred	hand	wakes a queued waiter on release (condition-variable / event signal)	hand_ledger
 1400063f0	wraps__GetCurrentThreadId_0001	medium	T3-single-api	calls GetCurrentThreadId; size=17; deg_in=513	pipeline
 140006550	wraps__WriteFile	medium	T3-single-api	calls WriteFile; size=50; deg_in=0	pipeline
 140006590	thunk__unlabeled__144da7db0_0001	high	T2-thunk	single callee FUN_144da7db0; size=31	pipeline
@@ -346,7 +346,7 @@ entry	name	confidence	tier	evidence	source
 140048060	dref__145fc6ed8__fam__0012	low	T7-family	data-ref cluster size=2733	family
 140048260	grp__unlabeled__dat8cde2c8083__0000	low	T6-signature	data-group size=3	signature
 140048330	thunk__unlabeled__1452dcd60	high	T2-thunk	single callee FUN_1452dcd60; size=94	pipeline
-140048390	wraps__XApuEnqueueCommand	medium	T3-single-api	calls XApuEnqueueCommand; size=97; deg_in=0	pipeline
+140048390	apu_enqueue_reset	observed	hand	`kind=5`, then `apu_set_stream_state(stream, 2)`	hand_ledger
 140048400	thunk__unlabeled__144db82a0	high	T2-thunk	single callee FUN_144db82a0; size=28	pipeline
 140048ad0	grp__unlabeled__3336a5b131__0000	low	T6-signature	callees-group size=7	signature
 140048b50	thunk__unlabeled__140006410_0001	high	T2-thunk	single callee FUN_140006410; size=67	pipeline
@@ -1103,6 +1103,7 @@ entry	name	confidence	tier	evidence	source
 140103740	thunk__unlabeled__140003ab0_0003	high	T2-thunk	single callee FUN_140003ab0; size=44	pipeline
 140103770	dref__14abcd240__fam__0001	low	T7-family	data-ref cluster size=93	family
 140104030	grp__unlabeled__035ff71595__0000	low	T6-signature	callees-group size=8	signature
+140104070	alloc_ctx_virtual_get	observed	hand	the "do we already have this buffer?" query: single vtable[0] call when `param_2 != 0`, else 0	hand_ledger
 1401044c0	dref__14a95deb8,14a95ded0__fam__0002	low	T7-family	data-ref cluster size=64	family
 140104a00	thunk__unlabeled__144dc3fc0	high	T2-thunk	single callee FUN_144dc3fc0; size=44	pipeline
 140104b60	thunk__unlabeled__1450bb780	high	T2-thunk	single callee FUN_1450bb780; size=94	pipeline
@@ -4559,6 +4560,7 @@ entry	name	confidence	tier	evidence	source
 1403e0c20	thunk__unlabeled__1452520e0	high	T2-thunk	single callee FUN_1452520e0; size=55	pipeline
 1403e1490	dref__149f13f20__fam__0004	low	T7-family	data-ref cluster size=234	family
 1403e14e0	thunk__unlabeled__1403e1500	high	T2-thunk	single callee FUN_1403e1500; size=25	pipeline
+1403e1500	module_ring_push	observed	hand	pushes a 0x28-byte entry onto the module's ring; bumps +`0xc8` count and +`0xcc` counter	hand_ledger
 1403e1a80	grp__unlabeled__45dd62b3d5__0000	low	T6-signature	callees-group size=57	signature
 1403e1ac0	grp__unlabeled__489aa77a5e__0024	low	T6-signature	callees-group size=960	signature
 1403e1c70	dref__14abbf350__fam__0004	low	T7-family	data-ref cluster size=252	family
@@ -8534,7 +8536,7 @@ entry	name	confidence	tier	evidence	source
 1406d8c00	grp__unlabeled__dat7789ae1018__0001	low	T6-signature	data-group size=3	signature
 1406d8c40	thunk__unlabeled__1406d8c50	high	T2-thunk	single callee FUN_1406d8c50; size=5	pipeline
 1406d8ca0	thunk__unlabeled__1406d8cb0	high	T2-thunk	single callee FUN_1406d8cb0; size=16	pipeline
-1406d8da0	wraps__memset_0118	medium	T3-single-api	calls memset; size=980; deg_in=2	pipeline
+1406d8da0	audio_system_tick	observed	hand	per-frame audio-system update over the large audio object; stride-`0x820` sub-objects, stride-`0x600` streams, drains APU results, then calls `apu_process_frame`	hand_ledger
 1406d9180	thunk__unlabeled__1406d91a0	high	T2-thunk	single callee FUN_1406d91a0; size=25	pipeline
 1406d91d0	thunk__unlabeled__1412013c0	high	T2-thunk	single callee FUN_1412013c0; size=25	pipeline
 1406d93b0	grp__unlabeled__489aa77a5e__0040	low	T6-signature	callees-group size=960	signature
@@ -12300,7 +12302,7 @@ entry	name	confidence	tier	evidence	source
 1409e3b90	grp__unlabeled__1466bdeb3d__0001	low	T6-signature	callees-group size=3	signature
 1409e3bd0	dref__14abb6918__fam__0178	low	T7-family	data-ref cluster size=2509	family
 1409e4030	dref__145fc6edc,145fc6f08,146159bfc__fam__0035	low	T7-family	data-ref cluster size=260	family
-1409e42c0	unlabeled_updatethreat	medium			ledger
+1409e42c0	threat_assessment_update_a	observed	hand	threat-assessment update (`updatethreat`)	hand_ledger
 1409e4390	thunk__unlabeled__1409e43b0	high	T2-thunk	single callee FUN_1409e43b0; size=9	pipeline
 1409e43a0	thunk__unlabeled__1409e43b0_0001	high	T2-thunk	single callee FUN_1409e43b0; size=9	pipeline
 1409e4400	thunk__unlabeled__1409e4440	high	T2-thunk	single callee FUN_1409e4440; size=53	pipeline
@@ -16024,7 +16026,7 @@ entry	name	confidence	tier	evidence	source
 140cbbfe0	wraps__memset_0238	medium	T3-single-api	calls memset; size=266; deg_in=1	pipeline
 140cbc0f0	unlabeled_colorpicker	medium			ledger
 140cbc2e0	wraps__memset_0239	medium	T3-single-api	calls memset; size=978; deg_in=1	pipeline
-140cbd110	unlabeled_tiled_lighting_global_glints	medium			ledger
+140cbd110	tiled_deferred_lighting_init	observed	hand	registers `deferred_lighting`, `deferred_volume`, `tiled_lighting(_standard)` via the feature registry	hand_ledger
 140cbd2a0	wraps__memset_0240	medium	T3-single-api	calls memset; size=436; deg_in=1	pipeline
 140cbd670	unlabeled_entitycoarsevoxelization	medium			ledger
 140cbddf0	grp__unlabeled__87e7ba6249__0000	low	T6-signature	callees-group size=16	signature
@@ -16043,7 +16045,7 @@ entry	name	confidence	tier	evidence	source
 140cc0f80	unlabeled_atmemorypool	medium			ledger
 140cc13b0	grp__unlabeled__489aa77a5e__0086	low	T6-signature	callees-group size=960	signature
 140cc1690	wraps__powf_0031	medium	T3-single-api	calls powf; size=982; deg_in=3	pipeline
-140cc1f50	unlabeled_cascadeshadows_processing	medium			ledger
+140cc1f50	cascade_shadow_maps	observed	hand	`cascadeshadows_rendering`, `shadtexture_wdcascade`	hand_ledger
 140cc2680	thunk__unlabeled__14011fa10	high	T2-thunk	single callee FUN_14011fa10; size=33	pipeline
 140cc2960	grp__unlabeled__datf33a6fdfb9__0002	low	T6-signature	data-group size=9	signature
 140cc2a60	grp__unlabeled__dat9c071f381e__0002	low	T6-signature	data-group size=4	signature
@@ -16052,14 +16054,14 @@ entry	name	confidence	tier	evidence	source
 140cc3e90	unlabeled_standard_vehicle_2lyr_compute	medium			ledger
 140cc44b0	unlabeled_forwardstudio	medium			ledger
 140cc4b00	unlabeled_indirect_diffuse_lighting	medium			ledger
-140cc5160	unlabeled_instance_rotation_fixup	medium			ledger
+140cc5160	gpu_skinning_bvh	observed	hand	GPU skinning via BVH (ties to the rendering/BVH path)	hand_ledger
 140cc5840	thunk__unlabeled__144fefc30_0008	high	T2-thunk	single callee FUN_144fefc30; size=9	pipeline
 140cc5850	thunk__unlabeled__140cc5880	high	T2-thunk	single callee FUN_140cc5880; size=48	pipeline
 140cc5880	grp__unlabeled__39a3a26f03__0003	low	T6-signature	callees-group size=20	signature
 140cc5ae0	thunk__unlabeled__140cc5b10	high	T2-thunk	single callee FUN_140cc5b10; size=5	pipeline
-140cc5b40	unlabeled_ped_standard_lod_cutout	medium			ledger
+140cc5b40	facial_blendshapes	observed	hand	character facial blendshapes (`ped_standard_blendshape`)	hand_ledger
 140cc6200	str__unlabeled__im	medium	T4-string	strings=1; size=1889	pipeline
-140cc69e0	unlabeled_alphatransmissionspatter_vehicle	medium			ledger
+140cc69e0	vehicle_glass_draw_passes	observed	hand	vehicle-glass draw passes (`vehicleglass_backface_draw`)	hand_ledger
 140cc7170	grp__unlabeled__cosf+sinf__0063	low	T6-signature	api-group size=363	signature
 140cc7900	unlabeled_weathering	medium			ledger
 140cc8170	wraps__memcpy_0954	medium	T3-single-api	calls memcpy; size=2124; deg_in=1	pipeline
@@ -18212,6 +18214,7 @@ entry	name	confidence	tier	evidence	source
 140ea6950	dref__145fc6f10__fam__0103	low	T7-family	data-ref cluster size=566	family
 140ea6c20	grp__unlabeled__datc38e772ef5__0004	low	T6-signature	data-group size=6	signature
 140ea6c30	grp__unlabeled__datc38e772ef5__0005	low	T6-signature	data-group size=6	signature
+140ea6c60	rt_as_build_d	observed	hand	RT AS build (cont.)	hand_ledger
 140ea7150	thunk__unlabeled__140ea7190_0001	high	T2-thunk	single callee FUN_140ea7190; size=51	pipeline
 140ea71a0	thunk__unlabeled__140ea7210	high	T2-thunk	single callee FUN_140ea7210; size=10	pipeline
 140ea71b0	thunk__unlabeled__140ea71e0	high	T2-thunk	single callee FUN_140ea71e0; size=29	pipeline
@@ -18874,8 +18877,8 @@ entry	name	confidence	tier	evidence	source
 140f2bd80	thunk__unlabeled__140f2bd90	high	T2-thunk	single callee FUN_140f2bd90; size=8	pipeline
 140f2bfb0	wraps__memcpy_1091	medium	T3-single-api	calls memcpy; size=348; deg_in=2	pipeline
 140f2c3e0	grp__unlabeled__d9510d4632__0000	low	T6-signature	callees-group size=3	signature
-140f2c460	wraps__XMemMapPhysicalPagesScatter_0001	medium	T3-single-api	calls XMemMapPhysicalPagesScatter; size=14; deg_in=1	pipeline
-140f2c470	wraps__XMemMapPhysicalPagesScatter_0002	medium	T3-single-api	calls XMemMapPhysicalPagesScatter; size=2216; deg_in=0	pipeline
+140f2c460	xmem_map_pages_a	observed	hand	large `XMemMapPhysicalPages` path	hand_ledger
+140f2c470	xmem_map_pages_b	observed	hand	large `XMemMapPhysicalPages` path (cont.)	hand_ledger
 140f2ce00	wraps__memcpy_1092	medium	T3-single-api	calls memcpy; size=764; deg_in=1	pipeline
 140f2d140	wraps__memcpy_1093	medium	T3-single-api	calls memcpy; size=1814; deg_in=1	pipeline
 140f2d8c0	wraps__memcpy_1094	medium	T3-single-api	calls memcpy; size=2526; deg_in=1	pipeline
@@ -19608,6 +19611,7 @@ entry	name	confidence	tier	evidence	source
 140fe39c0	grp__unlabeled__cosf+sinf__0073	low	T6-signature	api-group size=363	signature
 140fe4680	thunk__unlabeled__144fc5a80	high	T2-thunk	single callee FUN_144fc5a80; size=41	pipeline
 140fe48b0	wraps__memcpy_1201	medium	T3-single-api	calls memcpy; size=1431; deg_in=2	pipeline
+140fe4e50	rt_as_build_b	observed	hand	RT AS build (cont.)	hand_ledger
 140fe5830	thunk__unlabeled__140fe5840	high	T2-thunk	single callee FUN_140fe5840; size=16	pipeline
 140fe5c30	dref__14abbe2e8__fam__0109	low	T7-family	data-ref cluster size=683	family
 140fe5d40	dref__14abbe018,14abbe024,14abbe030,14abbe040__fam__0039	low	T7-family	data-ref cluster size=57	family
@@ -20557,6 +20561,7 @@ entry	name	confidence	tier	evidence	source
 1410ca2c0	grp__unlabeled__dat15ba5a9309__0001	low	T6-signature	data-group size=16	signature
 1410ca5d0	thunk__unlabeled__1410ca6d0	high	T2-thunk	single callee FUN_1410ca6d0; size=63	pipeline
 1410ca660	grp__unlabeled__66b5c2c6c6__0000	low	T6-signature	callees-group size=11	signature
+1410ca6d0	arena_core_alloc	observed	hand	**best-fit free-list block allocator** over 20-byte page descriptors at `this+0x8`; each descriptor's word@+8 packs a low-22-bit (`0x3ffffff`) size/next-free field with bit 26 = free flag; align-rounds `(size+align-1)&~(align-1)`, exact-fit fast path, returns `-1` on fail. Shares the same descriptor array `arena_state_guard` validates	hand_ledger
 1410cc4e0	grp__unlabeled__dat9b0ba2e8ee__0000	low	T6-signature	data-group size=6	signature
 1410cd0f0	grp__unlabeled__8219cec0bb__0000	low	T6-signature	callees-group size=3	signature
 1410cd200	grp__unlabeled__dat17cb87470b__0000	low	T6-signature	data-group size=3	signature
@@ -20726,7 +20731,7 @@ entry	name	confidence	tier	evidence	source
 1410f2670	wraps__memset_0324	medium	T3-single-api	calls memset; size=56; deg_in=1	pipeline
 1410f2d40	thunk__unlabeled__144dac8f0_0001	high	T2-thunk	single callee FUN_144dac8f0; size=75	pipeline
 1410f2d90	unlabeled_s_s_s	medium			ledger
-1410f2eb0	unlabeled_s_s_config_chunklist_txt	medium			ledger
+1410f2eb0	chunklist_loader	observed	hand	config-driven chunklist loader (`%s%s/config/chunklist.txt`)	hand_ledger
 1410f3750	thunk__unlabeled__1410f3770	high	T2-thunk	single callee FUN_1410f3770; size=18	pipeline
 1410f47b0	dref__14abbeec0,14abbeecc,14abbeed8,14abbeee8__fam__0074	low	T7-family	data-ref cluster size=144	family
 1410f4940	thunk__unlabeled__1410f4a90	high	T2-thunk	single callee FUN_1410f4a90; size=70	pipeline
@@ -20873,7 +20878,7 @@ entry	name	confidence	tier	evidence	source
 141114ad0	dref__14ab73240__fam__0049	low	T7-family	data-ref cluster size=194	family
 141114bd0	dref__14ab73240__fam__0050	low	T7-family	data-ref cluster size=194	family
 141114e20	grp__unlabeled__a27cc73c83__0000	low	T6-signature	callees-group size=3	signature
-1411155e0	unlabeled_defaultposematcher	medium			ledger
+1411155e0	pose_matcher	inferred	hand	blends between poses (`defaultposematcher`, out-degree 45)	hand_ledger
 141116580	grp__unlabeled__dat6d4ddada07__0000	low	T6-signature	data-group size=5	signature
 1411166d0	dref__14ab83d78__fam__0029	low	T7-family	data-ref cluster size=102	family
 141116a80	thunk__unlabeled__141116ab0	high	T2-thunk	single callee FUN_141116ab0; size=45	pipeline
@@ -26244,7 +26249,7 @@ entry	name	confidence	tier	evidence	source
 1415ea580	grp__unlabeled__datf37471c4f5__0003	low	T6-signature	data-group size=9	signature
 1415ea730	dref__14abcd240__fam__0016	low	T7-family	data-ref cluster size=93	family
 1415eaa60	wraps__memset_0441	medium	T3-single-api	calls memset; size=1254; deg_in=2	pipeline
-1415eaf50	unlabeled_screenshadow_s_translucentcutoff	medium			ledger
+1415eaf50	screenspace_shadow_config	observed	hand	`screenshadow%s.raylength/samples min/max` config	hand_ledger
 1415ebf10	dref__14abcd238__fam__0025	low	T7-family	data-ref cluster size=166	family
 1415ebff0	wraps__memcpy_1785	medium	T3-single-api	calls memcpy; size=1956; deg_in=2	pipeline
 1415ec880	grp__unlabeled__memcpy+memset__0137	low	T6-signature	api-group size=707	signature
@@ -27204,7 +27209,7 @@ entry	name	confidence	tier	evidence	source
 1416c8240	thunk__unlabeled__1409384c0_0007	high	T2-thunk	single callee FUN_1409384c0; size=15	pipeline
 1416c8250	unlabeled_clear_shadow_mask_screen_bounds_	medium			ledger
 1416c8260	unlabeled_clear_shadow_mask_screen_bounds_	medium			ledger
-1416cbe00	wraps__memset_0425	medium	T3-single-api	calls memset; size=682; deg_in=616	pipeline
+1416cbe00	array_fill_init_a	observed	hand	AVX2 fill of `count × elem_size` into fresh object; TLS capacity check at `+0x1450` (616 callers)	hand_ledger
 1416cc0c0	dref__14abce178,14abce1e8,14abce1f8__fam__0199	low	T7-family	data-ref cluster size=2106	family
 1416cc150	dref__145fc6ed8,146159c90__fam__0029	low	T7-family	data-ref cluster size=110	family
 1416ccd10	grp__unlabeled__dat8adb3c2e5b__0002	low	T6-signature	data-group size=5	signature
@@ -27574,7 +27579,7 @@ entry	name	confidence	tier	evidence	source
 14171fdc0	thunk__unlabeled__140003a10_0004	high	T2-thunk	single callee FUN_140003a10; size=47	pipeline
 14171fdf0	thunk__unlabeled__14171fe20	high	T2-thunk	single callee FUN_14171fe20; size=35	pipeline
 1417230e0	dref__14abcc310__fam__0297	low	T7-family	data-ref cluster size=1249	family
-141723320	ui_scripting_movieview	medium			ledger
+141723320	movieview_handler	observed	hand	`movieview "…"` — the view/presentation of a movie	hand_ledger
 141723400	wraps__strlen_0056	medium	T3-single-api	calls strlen; size=53; deg_in=4	pipeline
 1417234a0	grp__ui_scripting__46f1d77ae7__0007	low	T6-signature	callees-group size=33	signature
 141723500	dref__14abcc310__fam__0298	low	T7-family	data-ref cluster size=1249	family
@@ -29166,7 +29171,7 @@ entry	name	confidence	tier	evidence	source
 1418950b0	wraps__memmove_0316	medium	T3-single-api	calls memmove; size=385; deg_in=5	pipeline
 141895240	thunk__unlabeled__141895250	high	T2-thunk	single callee FUN_141895250; size=9	pipeline
 141895250	thunk__unlabeled__144ebb720	high	T2-thunk	single callee FUN_144ebb720; size=36	pipeline
-141895e90	wraps__memset_0485	medium	T3-single-api	calls memset; size=686; deg_in=384	pipeline
+141895e90	array_fill_init_b	observed	hand	near-identical variant (686 B vs 682 B; 384 callers)	hand_ledger
 1418961b0	dref__14a952388__fam__0030	low	T7-family	data-ref cluster size=76	family
 1418963d0	grp__unlabeled__dat620efacbfc__0001	low	T6-signature	data-group size=4	signature
 1418964b0	dref__14abce178,14abce1e8,14abce1f8__fam__0234	low	T7-family	data-ref cluster size=2106	family
@@ -29207,7 +29212,7 @@ entry	name	confidence	tier	evidence	source
 14189de00	dref__14abbe7c0__fam__0660	low	T7-family	data-ref cluster size=2576	family
 14189e160	thunk__unlabeled__140c5f790_0002	high	T2-thunk	single callee FUN_140c5f790; size=43	pipeline
 14189e390	ui_scripting_will_be_generated_from	medium			ledger
-14189e980	ui_scripting_movie_resource_0_1_ref_found_req	medium			ledger
+14189e980	movie_resource_loader	observed	hand	the movie resource loader/resolver: logs `movie resource "{0}" {1} found / not found / requires faux`; turns a movie name into a playable resource (largest + most-connected cutscene fn, out-degree 31)	hand_ledger
 1418a0d20	grp__ui_scripting__stricmp+strlen__0000	low	T6-signature	api-group size=4	signature
 1418a0e40	thunk__ui_scripting__140d07710	high	T2-thunk	single callee FUN_140d07710; size=47	pipeline
 1418a0f10	wraps__stricmp_0006	medium	T3-single-api	calls _stricmp; size=150; deg_in=2	pipeline
@@ -29883,7 +29888,7 @@ entry	name	confidence	tier	evidence	source
 1419220e0	grp__unlabeled__memcpy+memset__0159	low	T6-signature	api-group size=707	signature
 141922450	dref__145fc6ed8__fam__0855	low	T7-family	data-ref cluster size=2733	family
 141922530	wraps__memset_0476	medium	T3-single-api	calls memset; size=342; deg_in=3	pipeline
-141922710	grp__unlabeled__2b236545f4__0001	low	T6-signature	callees-group size=43	signature
+141922710	type_set_init	observed	hand	lazy bucket-array init (size from `FUN_1400f6200(10)`), zeroes buckets, sets flag at +0x17	hand_ledger
 141922770	wraps__memcpy_1911	medium	T3-single-api	calls memcpy; size=638; deg_in=1	pipeline
 141922a40	thunk__unlabeled__141922a80	high	T2-thunk	single callee FUN_141922a80; size=50	pipeline
 141922a80	thunk__unlabeled__140a0ef20	high	T2-thunk	single callee FUN_140a0ef20; size=22	pipeline
@@ -30021,7 +30026,7 @@ entry	name	confidence	tier	evidence	source
 14193d300	dref__145fc6ed8__fam__0861	low	T7-family	data-ref cluster size=2733	family
 14193dcd0	dref__14a945390__fam__0104	low	T7-family	data-ref cluster size=270	family
 14193ddb0	grp__unlabeled__df9ba3d502__0002	low	T6-signature	callees-group size=4	signature
-14193de10	wraps__XMemVirtualAlloc	medium	T3-single-api	calls XMemVirtualAlloc; size=1481; deg_in=4	pipeline
+14193de10	xmem_arena_alloc	observed	hand	XMem arena allocation entry	hand_ledger
 14193e4d0	wraps__memmove_0311	medium	T3-single-api	calls memmove; size=368; deg_in=0	pipeline
 14193e720	thunk__unlabeled__144e6ea20_0001	high	T2-thunk	single callee FUN_144e6ea20; size=29	pipeline
 14193e740	dref__14aad3ce0__fam__0017	low	T7-family	data-ref cluster size=103	family
@@ -30879,7 +30884,7 @@ entry	name	confidence	tier	evidence	source
 1419f1d30	dref__14abbe2e8__fam__0206	low	T7-family	data-ref cluster size=683	family
 1419f2290	dref__14abce178,14abce1e8,14abce1f8__fam__0268	low	T7-family	data-ref cluster size=2106	family
 1419f2310	grp__unlabeled__dat9d9c3dcce2__0005	low	T6-signature	data-group size=10	signature
-1419f23a0	unlabeled_movies	medium			ledger
+1419f23a0	movies_dir_resolver_a	observed	hand	resolves the `movies/` asset directory	hand_ledger
 1419f3800	thunk__unlabeled__1419f3840	high	T2-thunk	single callee FUN_1419f3840; size=50	pipeline
 1419f3a50	wraps__memcpy_1983	medium	T3-single-api	calls memcpy; size=1129; deg_in=1	pipeline
 1419f3f90	unlabeled_draw	medium			ledger
@@ -32015,7 +32020,7 @@ entry	name	confidence	tier	evidence	source
 141adc590	grp__unlabeled__971f5983ad__0236	low	T6-signature	callees-group size=848	signature
 141adc670	thunk__unlabeled__141adc690	high	T2-thunk	single callee FUN_141adc690; size=27	pipeline
 141adc9b0	unlabeled_rope_standard	medium			ledger
-141adcc20	unlabeled_you_must_register_s	medium			ledger
+141adcc20	render_feature_lookup	observed	hand	the string-named feature registry; all 146 render features are looked up by name through this one function	hand_ledger
 141adce60	wraps__memset_0523	medium	T3-single-api	calls memset; size=322; deg_in=3	pipeline
 141adcfb0	grp__unlabeled__9434c1f284__0002	low	T6-signature	callees-group size=6	signature
 141add060	grp__unlabeled__9434c1f284__0003	low	T6-signature	callees-group size=6	signature
@@ -33067,7 +33072,7 @@ entry	name	confidence	tier	evidence	source
 141bcdea0	grp__ui_scripting__atan2f+cosf+sinf__0025	low	T6-signature	api-group size=61	signature
 141bce400	dref__146159bd4__fam__0023	low	T7-family	data-ref cluster size=79	family
 141bce840	thunk__ui_scripting__140df08a0_0015	high	T2-thunk	single callee FUN_140df08a0; size=32	pipeline
-141bce860	ui_scripting_frameconstructed	medium			ledger
+141bce860	frame_present_tick	observed	hand	`enterframe`/`frameconstructed`/`exitframe`/**`userpresent`**; wraps the Present call at frame end	hand_ledger
 141bceec0	thunk__unlabeled__144f153e0_0043	high	T2-thunk	single callee FUN_144f153e0; size=87	pipeline
 141bceff0	grp__unlabeled__dat4adc9ddbd6__0000	low	T6-signature	data-group size=8	signature
 141bcf090	grp__unlabeled__dat4adc9ddbd6__0001	low	T6-signature	data-group size=8	signature
@@ -33275,7 +33280,7 @@ entry	name	confidence	tier	evidence	source
 141c096f0	thunk__unlabeled__144f153e0_0049	high	T2-thunk	single callee FUN_144f153e0; size=87	pipeline
 141c09750	wraps__CreateFileW_0001	medium	T3-single-api	calls CreateFileW; size=175; deg_in=0	pipeline
 141c09800	grp__unlabeled__datb6bb30991a__0000	low	T6-signature	data-group size=3	signature
-141c0a4c0	unlabeled_navmeshes_manifest_i	medium			ledger
+141c0a4c0	navmesh_manifest_b	observed	hand	navmesh manifest loader (`navmeshes_manifest%i`)	hand_ledger
 141c0a610	grp__unlabeled__39a3a26f03__0005	low	T6-signature	callees-group size=20	signature
 141c0a660	unlabeled_spatial_manifest_i	medium			ledger
 141c0a790	thunk__unlabeled__140c3b900_0002	high	T2-thunk	single callee FUN_140c3b900; size=66	pipeline
@@ -33877,6 +33882,7 @@ entry	name	confidence	tier	evidence	source
 141cf04b0	thunk__unlabeled__142256ac0	high	T2-thunk	single callee FUN_142256ac0; size=32	pipeline
 141cf04d0	wraps__memcmp_0007	medium	T3-single-api	calls memcmp; size=249; deg_in=0	pipeline
 141cf0730	dref__14abbf348__fam__0132	low	T7-family	data-ref cluster size=343	family
+141cf0cb0	arena_register_subregions	observed	hand	registers sub-regions with growing strides (`8, 0x10, 0x18, 0x20, …`)	hand_ledger
 141cf0d60	wraps__memset_0614	medium	T3-single-api	calls memset; size=281; deg_in=5	pipeline
 141cf2bd0	thunk__unlabeled__145a532b0	high	T2-thunk	single callee FUN_145a532b0; size=48	pipeline
 141cf2c60	wraps__memcpy_2235	medium	T3-single-api	calls memcpy; size=298; deg_in=2	pipeline
@@ -33961,7 +33967,7 @@ entry	name	confidence	tier	evidence	source
 141d0abd0	dref__145fc6ed8__fam__0960	low	T7-family	data-ref cluster size=2733	family
 141d0b220	grp__unlabeled__dat3faa294836__0000	low	T6-signature	data-group size=4	signature
 141d0b370	dref__14abbe7c0__fam__0787	low	T7-family	data-ref cluster size=2576	family
-141d0b7a0	unlabeled_config_waveslots2_xml	medium			ledger
+141d0b7a0	module_registry_shutdown	observed	hand	zeroes registry array pointer + count	hand_ledger
 141d0c850	wraps__memset_0567	medium	T3-single-api	calls memset; size=268; deg_in=1	pipeline
 141d0c960	wraps__memcpy_2161	medium	T3-single-api	calls memcpy; size=88; deg_in=4	pipeline
 141d0ca30	wraps__memcpy_2162	medium	T3-single-api	calls memcpy; size=83; deg_in=1	pipeline
@@ -33996,6 +34002,7 @@ entry	name	confidence	tier	evidence	source
 141d12df0	wraps__memset_0568	medium	T3-single-api	calls memset; size=109; deg_in=1	pipeline
 141d13150	grp__unlabeled__4772d86546__0000	low	T6-signature	callees-group size=4	signature
 141d13ec0	dref__14abbe7c0__fam__0789	low	T7-family	data-ref cluster size=2576	family
+141d14170	uma_general_heap_ctor	observed	hand	heap-table entries 4/5 class; ~0x12xx-byte state object, constant `1000` at +0x127c → general heap	hand_ledger
 141d14230	thunk__unlabeled__145a98980	high	T2-thunk	single callee FUN_145a98980; size=54	pipeline
 141d14310	dref__145fc6ed8__fam__0961	low	T7-family	data-ref cluster size=2733	family
 141d16950	grp__unlabeled__1fe58f81ae__0007	low	T6-signature	callees-group size=29	signature
@@ -34013,6 +34020,7 @@ entry	name	confidence	tier	evidence	source
 141d1b060	dref__14abbe8c8__fam__0138	low	T7-family	data-ref cluster size=530	family
 141d1b280	thunk__unlabeled__1418b7700_0004	high	T2-thunk	single callee FUN_1418b7700; size=70	pipeline
 141d1b320	dref__145f437c0,145f43800,145fc1608,14674a6ef,14674a6f0,14abcc310__fam__0028	low	T7-family	data-ref cluster size=56	family
+141d1b800	module_registry_register	observed	hand	idempotent register(module_id); allocates 0xd8 descriptor; links into two lists; id at +`0xc0`; grows array	hand_ledger
 141d1ba40	grp__unlabeled__edcb00f0b3__0014	low	T6-signature	callees-group size=96	signature
 141d1bbc0	thunk__unlabeled__1409b3160	high	T2-thunk	single callee FUN_1409b3160; size=45	pipeline
 141d1bbf0	unlabeled_trigger	medium			ledger
@@ -34265,7 +34273,7 @@ entry	name	confidence	tier	evidence	source
 141d62c30	grp__unlabeled__0c08eb8287__0010	low	T6-signature	callees-group size=112	signature
 141d63060	wraps__memcpy_2212	medium	T3-single-api	calls memcpy; size=447; deg_in=3	pipeline
 141d63220	dref__145fc6f48__fam__0303	low	T7-family	data-ref cluster size=869	family
-141d64380	ui_scripting_http_www_adobe_com_2006_actionsc	medium			ledger
+141d64380	avm2_namespace_helper	inferred	hand	VM helper for AS3 namespace URIs	hand_ledger
 141d64f20	thunk__unlabeled__142b06d20	high	T2-thunk	single callee FUN_142b06d20; size=40	pipeline
 141d65160	grp__ui_scripting__f07b2ef80d__0000	low	T6-signature	callees-group size=3	signature
 141d65210	grp__ui_scripting__4d57e7cfa5__0002	low	T6-signature	callees-group size=3	signature
@@ -34313,7 +34321,7 @@ entry	name	confidence	tier	evidence	source
 141d6f320	grp__unlabeled__3a8dbda1c3__0002	low	T6-signature	callees-group size=9	signature
 141d6f3f0	wraps__memcpy_2218	medium	T3-single-api	calls memcpy; size=590; deg_in=1	pipeline
 141d6fce0	grp__unlabeled__dat0ac41b47d1__0002	low	T6-signature	data-group size=4	signature
-141d6fdc0	grp__unlabeled__320c25fd56__0002	low	T6-signature	callees-group size=3	signature
+141d6fdc0	type_set_insert	observed	hand	inserts a key into the type set at `DAT_14abbeef0`; hardcodes node value `0xffffffff`; exactly 2 call sites (inserts `0x9f0123e3`, `0x4dc9332c` — neither ever looked up)	hand_ledger
 141d6fe70	thunk__unlabeled__142246740	high	T2-thunk	single callee FUN_142246740; size=14	pipeline
 141d6ff00	unlabeled_presets	medium			ledger
 141d700e0	thunk__unlabeled__141d700f0	high	T2-thunk	single callee FUN_141d700f0; size=8	pipeline
@@ -34411,7 +34419,7 @@ entry	name	confidence	tier	evidence	source
 141d90040	thunk__unlabeled__144f153e0_0077	high	T2-thunk	single callee FUN_144f153e0; size=62	pipeline
 141d90080	thunk__unlabeled__144f153e0_0078	high	T2-thunk	single callee FUN_144f153e0; size=62	pipeline
 141d90190	wraps__memset_0609	medium	T3-single-api	calls memset; size=352; deg_in=1	pipeline
-141d90340	unlabeled_weaponrequestssimple	medium			ledger
+141d90340	weapon_request_queue	observed	hand	weapon request queue (`weaponrequests`)	hand_ledger
 141d903e0	wraps__memset_0610	medium	T3-single-api	calls memset; size=87; deg_in=1	pipeline
 141d906e0	wraps__fmodf_0269	medium	T3-single-api	calls fmodf; size=425; deg_in=3	pipeline
 141d908d0	thunk__unlabeled__1453f67c0_0010	high	T2-thunk	single callee FUN_1453f67c0; size=26	pipeline
@@ -34969,6 +34977,7 @@ entry	name	confidence	tier	evidence	source
 141e1c4c0	wraps__memcpy_2520	medium	T3-single-api	calls memcpy; size=1327; deg_in=1	pipeline
 141e1c9f0	thunk__unlabeled__14553b7c0_0003	high	T2-thunk	single callee FUN_14553b7c0; size=73	pipeline
 141e1ca40	wraps__memcpy_2521	medium	T3-single-api	calls memcpy; size=511; deg_in=1	pipeline
+141e1cf60	xmem_configure_virtual_memory	observed	hand	`D3D12ConfigureVirtualMemoryX`; walks a 4-entry heap table; 3 heaps protect `0x22004`, **1 at `0x2404` (PAGE_WRITECOMBINE)**	hand_ledger
 141e1eb00	dref__14abbe7c0__fam__0797	low	T7-family	data-ref cluster size=2576	family
 141e1f480	dref__14ab56e30__fam__0129	low	T7-family	data-ref cluster size=476	family
 141e205b0	wraps__memset_0675	medium	T3-single-api	calls memset; size=354; deg_in=1	pipeline
@@ -35124,6 +35133,7 @@ entry	name	confidence	tier	evidence	source
 141e69e90	wraps__memset_0771	medium	T3-single-api	calls memset; size=412; deg_in=1	pipeline
 141e6b370	grp__unlabeled__32e7e71353__0000	low	T6-signature	callees-group size=3	signature
 141e6bd80	wraps__memset_0772	medium	T3-single-api	calls memset; size=899; deg_in=1	pipeline
+141e6c110	xmem_init_main_pool	observed	hand	uses all six XMem entry points	hand_ledger
 141e6c4d0	wraps__memset_0773	medium	T3-single-api	calls memset; size=763; deg_in=1	pipeline
 141e6c7d0	dref__14abcd238__fam__0077	low	T7-family	data-ref cluster size=166	family
 141e6c8b0	wraps__memset_0774	medium	T3-single-api	calls memset; size=2326; deg_in=1	pipeline
@@ -35171,7 +35181,8 @@ entry	name	confidence	tier	evidence	source
 141e84b50	grp__unlabeled__533670b1b8__0000	low	T6-signature	callees-group size=6	signature
 141e85300	wraps__asinf_0019	medium	T3-single-api	calls asinf; size=2046; deg_in=1	pipeline
 141e85ed0	wraps__memcpy_2814	medium	T3-single-api	calls memcpy; size=1380; deg_in=1	pipeline
-141e95040	grp__unlabeled__QueryPerformanceCounter+Sleep__0001	low	T6-signature	api-group size=7	signature
+141e86440	xmem_init_secondary_pool	observed	hand	all six XMem entry points	hand_ledger
+141e95040	audio_thread_main	observed	hand	the dedicated audio-thread loop; self-paced via QPC + Sleep, with a pure CPU spin-wait mode (`param+0x3dd84==1`) that burns CPU to hit cadence	hand_ledger
 141e95b80	wraps__memset_0781	medium	T3-single-api	calls memset; size=234; deg_in=1	pipeline
 141e95c70	grp__unlabeled__ee7cd63459__0032	low	T6-signature	callees-group size=75	signature
 141e95e70	wraps__memcpy_2815	medium	T3-single-api	calls memcpy; size=1583; deg_in=2	pipeline
@@ -35283,8 +35294,8 @@ entry	name	confidence	tier	evidence	source
 141f69b70	grp__unlabeled__c96f2d69ed__0003	low	T6-signature	callees-group size=7	signature
 141f69bc0	thunk__ui_scripting__14503e5c0_0007	high	T2-thunk	single callee FUN_14503e5c0; size=81	pipeline
 141f69c20	dref__145fc6f00,145fc6f10__fam__0053	low	T7-family	data-ref cluster size=140	family
-141f69d80	unlabeled_updatethreatalphaonly	medium			ledger
-141f69f10	unlabeled_sfsetreticleaccuracyrange	medium			ledger
+141f69d80	threat_assessment_update_b	observed	hand	threat-assessment update, alpha-only variant (`updatethreatalphaonly`)	hand_ledger
+141f69f10	weapon_state_flags	observed	hand	weapon state flags (`sfisoutofammo`, `sfisweaponreloading`, `sfisweaponready`)	hand_ledger
 141f6a390	grp__unlabeled__3f64ed882b__0001	low	T6-signature	callees-group size=5	signature
 141f6a490	thunk__unlabeled__140003a10_0502	high	T2-thunk	single callee FUN_140003a10; size=57	pipeline
 141f6a610	thunk__unlabeled__140003a10_0503	high	T2-thunk	single callee FUN_140003a10; size=53	pipeline
@@ -39522,7 +39533,7 @@ entry	name	confidence	tier	evidence	source
 1420f7190	thunk__unlabeled__140985c90_0003	high	T2-thunk	single callee FUN_140985c90; size=80	pipeline
 1420f71e0	thunk__unlabeled__140def560_0002	high	T2-thunk	single callee FUN_140def560; size=53	pipeline
 1420f7250	thunk__unlabeled__140f2a1b0_0001	high	T2-thunk	single callee FUN_140f2a1b0; size=20	pipeline
-1420f7550	unlabeled_stream_vehicle_high_quality_d	medium			ledger
+1420f7550	streamed_vehicle_audio	observed	hand	streamed vehicle audio (`stream_vehicle_%d`, `stream_vehicle_aircraft_%d`)	hand_ledger
 1420f76b0	wraps__memset_0688	medium	T3-single-api	calls memset; size=283; deg_in=1	pipeline
 1420f7c50	dref__145fc6ed8__fam__1034	low	T7-family	data-ref cluster size=2733	family
 1420f8240	grp__unlabeled__dataef3427d8e__0000	low	T6-signature	data-group size=4	signature
@@ -41323,7 +41334,7 @@ entry	name	confidence	tier	evidence	source
 142215e10	grp__unlabeled__db4135c9a7__0001	low	T6-signature	callees-group size=9	signature
 1422160b0	grp__unlabeled__db4135c9a7__0002	low	T6-signature	callees-group size=9	signature
 142216160	grp__unlabeled__db4135c9a7__0003	low	T6-signature	callees-group size=9	signature
-142216220	unlabeled_skiptoiis	medium			ledger
+142216220	skiptoiis_flag_handler	observed	hand	`-skiptoiis` flag handler (skip-to-intro)	hand_ledger
 142216290	grp__unlabeled__dat155621e6b3__0001	low	T6-signature	data-group size=3	signature
 1422162d0	wraps__localtime64_s	medium	T3-single-api	calls _localtime64_s; size=30; deg_in=1	pipeline
 1422162f0	wraps__mkgmtime64	medium	T3-single-api	calls _mkgmtime64; size=7; deg_in=0	pipeline
@@ -41375,6 +41386,7 @@ entry	name	confidence	tier	evidence	source
 142219590	wraps__WaitForSingleObject_0005	medium	T3-single-api	calls WaitForSingleObject; size=22; deg_in=4	pipeline
 1422195b0	wraps__CloseHandle_0017	medium	T3-single-api	calls CloseHandle; size=36; deg_in=0	pipeline
 142219610	wraps__CloseHandle_0018	medium	T3-single-api	calls CloseHandle; size=5; deg_in=1	pipeline
+142219620	uma_arena_alloc_worker	observed	hand	guarded dispatch of slot `+0x30` under lock `DAT_1471be5d8` (name is a misnomer — it validates, does not allocate); Ghidra truncated its epilogue at a trailing `int3`	hand_ledger
 142219b60	grp__unlabeled__1b33cde005__0000	low	T6-signature	callees-group size=5	signature
 142219cc0	thunk__unlabeled__142219e20	high	T2-thunk	single callee FUN_142219e20; size=58	pipeline
 142219d40	unlabeled_op_ptr_size_stack_r_n	medium			ledger
@@ -41391,6 +41403,10 @@ entry	name	confidence	tier	evidence	source
 14221a390	thunk__unlabeled__144dd1a10_0001	high	T2-thunk	single callee FUN_144dd1a10; size=67	pipeline
 14221a3e0	thunk__unlabeled__144dd1a10_0002	high	T2-thunk	single callee FUN_144dd1a10; size=67	pipeline
 14221a470	grp__unlabeled__db4135c9a7__0005	low	T6-signature	callees-group size=9	signature
+14221a4e0	uma_arena_atexit	observed	hand	`atexit` handler for the free-list chain	hand_ledger
+14221a4f0	uma_arena_bucketed_ctor	observed	hand	heap-table entry 0 class; multi-tier/bucketed allocator, vtable `PTR_FUN_1462fc060`, registers sub-regions via `0x141cf0cb0`	hand_ledger
+14221a620	arena_alloc	observed	hand	**vtable `+0x00`** — the real allocator: lock `DAT_1471bfa88` → `FUN_1410ca6d0(this+0x38, max(1,a2), a3?:0x10)` → returns `[this+0x20]+offset` (or 0 on `-1`)	hand_ledger
+14221a690	arena_state_guard	observed	hand	**vtable `+0x30`** — cheap predicate: fails (`int3`) if `[this+0x4c]==0` or `([this+0x40][N]+8 & 0x3ffffff)==0`; not an allocator	hand_ledger
 14221a6b0	grp__unlabeled__ef3ca748ef__0001	low	T6-signature	callees-group size=5	signature
 14221a7d0	grp__unlabeled__1b33cde005__0001	low	T6-signature	callees-group size=5	signature
 14221a8a0	thunk__unlabeled__1455aa5f0	high	T2-thunk	single callee FUN_1455aa5f0; size=72	pipeline
@@ -41487,7 +41503,8 @@ entry	name	confidence	tier	evidence	source
 142223e40	wraps__memcpy_2639	medium	T3-single-api	calls memcpy; size=537; deg_in=1	pipeline
 142224060	wraps__memset_0730	medium	T3-single-api	calls memset; size=369; deg_in=1	pipeline
 1422241e0	grp__unlabeled__datb92deb90bc__0002	low	T6-signature	data-group size=4	signature
-142224320	grp__unlabeled__datbae8566965__0002	low	T6-signature	data-group size=9	signature
+142224320	memory_system_master_shutdown	observed	hand	teardown: vtable[0] destructor on the wrapper, then `DAT_14abbeef0 = 0`	hand_ledger
+142224350	type_set_wrapper_rebuild	observed	hand	vtable[1] factory wrapper: destroys old +0x20 object, calls vtable[1] (`0x145c92f80` → alloc 0x550 + ctor `0x1419111f0`), stores result	hand_ledger
 1422246b0	thunk__unlabeled__142224660	high	T2-thunk	single callee FUN_142224660; size=46	pipeline
 1422247c0	thunk__unlabeled__1455073d0	high	T2-thunk	single callee FUN_1455073d0; size=84	pipeline
 142224bb0	wraps__memcpy_2640	medium	T3-single-api	calls memcpy; size=110; deg_in=8	pipeline
@@ -41755,7 +41772,7 @@ entry	name	confidence	tier	evidence	source
 14223fdb0	grp__unlabeled__494e8fdd52__0001	low	T6-signature	callees-group size=8	signature
 1422404e0	grp__unlabeled__00af3e585f__0000	low	T6-signature	callees-group size=4	signature
 142240d40	str__unlabeled__default_0002	medium	T4-string	strings=1; size=33	pipeline
-142240da0	unlabeled_disablesharedpools	medium			ledger
+142240da0	memory_system_master_init	observed	hand	master init: creates the 0x28-byte type-set wrapper (`DAT_14abbeef0`), the 0x550-byte registry object (+0x20), thread priority, `%i_%i` resource groups	hand_ledger
 142242090	grp__unlabeled__645526574a__0001	low	T6-signature	callees-group size=4	signature
 1422420f0	grp__unlabeled__b9ed8124fa__0029	low	T6-signature	callees-group size=229	signature
 142242130	grp__unlabeled__b9ed8124fa__0030	low	T6-signature	callees-group size=229	signature
@@ -46258,7 +46275,7 @@ entry	name	confidence	tier	evidence	source
 1423c0ef0	grp__unlabeled__dat4adc9ddbd6__0007	low	T6-signature	data-group size=8	signature
 1423c0fe0	thunk__unlabeled__1423c0fd0	high	T2-thunk	single callee FUN_1423c0fd0; size=25	pipeline
 1423c1150	thunk__unlabeled__1423c1140	high	T2-thunk	single callee FUN_1423c1140; size=25	pipeline
-1423c1290	unlabeled_persistent_assets_fps_counter	medium			ledger
+1423c1290	fps_counter_asset	observed	hand	`persistent_assets/fps_counter`	hand_ledger
 1423c1540	wraps__QueryPerformanceCounter_0064	medium	T3-single-api	calls QueryPerformanceCounter; size=133; deg_in=1	pipeline
 1423c15d0	wraps__QueryPerformanceCounter_0065	medium	T3-single-api	calls QueryPerformanceCounter; size=137; deg_in=1	pipeline
 1423c1770	thunk__unlabeled__1423c1720	high	T2-thunk	single callee FUN_1423c1720; size=25	pipeline
@@ -47047,7 +47064,7 @@ entry	name	confidence	tier	evidence	source
 142459840	wraps__exp2f_0089	medium	T3-single-api	calls exp2f; size=831; deg_in=1	pipeline
 142459c70	grp__unlabeled__4896e0d031__0000	low	T6-signature	callees-group size=3	signature
 142459e10	wraps__memcpy_3052	medium	T3-single-api	calls memcpy; size=770; deg_in=1	pipeline
-14245a1a0	unlabeled_dj_intro	medium			ledger
+14245a1a0	intro_cutscene	observed	hand	the intro cutscene (`dj_intro`), in-degree 2	hand_ledger
 14245a500	dref__145fc6f48__fam__0332	low	T7-family	data-ref cluster size=869	family
 14245a5b0	dref__14ab5cdf8__fam__0056	low	T7-family	data-ref cluster size=129	family
 14245a5f0	dref__145fc6f48__fam__0333	low	T7-family	data-ref cluster size=869	family
@@ -47337,7 +47354,7 @@ entry	name	confidence	tier	evidence	source
 1424774c0	unlabeled_unordered_map_set_too_long	medium			ledger
 142477a90	unlabeled_invalid_hash_bucket_count	medium			ledger
 142478130	grp__unlabeled__dat8036bf4df3__0000	low	T6-signature	data-group size=3	signature
-142478440	unlabeled_sgawindowclass	medium			ledger
+142478440	renderer_bootstrap	observed	hand	creates the D3D12 device (`D3D12XboxCreateDevice`), references `XboxBvhBuilder`, reserves XMem arena; highest out-degree in the render set	hand_ledger
 14247aac0	grp__unlabeled__14cab424bd__0002	low	T6-signature	callees-group size=3	signature
 14247af60	unlabeled_vertexcountperinstance	medium			ledger
 14247b530	str__unlabeled__p	medium	T4-string	strings=1; size=307	pipeline
@@ -47397,8 +47414,10 @@ entry	name	confidence	tier	evidence	source
 142490060	thunk__unlabeled__14248ffd0	high	T2-thunk	single callee FUN_14248ffd0; size=12	pipeline
 142490070	thunk__unlabeled__142490080	high	T2-thunk	single callee FUN_142490080; size=5	pipeline
 142490100	thunk__unlabeled__142490110	high	T2-thunk	single callee FUN_142490110; size=12	pipeline
+142490110	rt_as_build_a	observed	hand	RT acceleration-structure build via `ID3D12GraphicsCommandList6` + `…_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_BATCHED`	hand_ledger
 1424908e0	thunk__unlabeled__1424908f0	high	T2-thunk	single callee FUN_1424908f0; size=12	pipeline
 142490a10	thunk__unlabeled__142490a20	high	T2-thunk	single callee FUN_142490a20; size=12	pipeline
+142490a20	rt_as_build_c	observed	hand	RT AS build via `ID3D12GraphicsCommandList8` + `…_STRUCTURE_DESC`	hand_ledger
 142490f10	thunk__unlabeled__144e89080_0003	high	T2-thunk	single callee FUN_144e89080; size=46	pipeline
 142490f40	thunk__unlabeled__144da8e20_0002	high	T2-thunk	single callee FUN_144da8e20; size=85	pipeline
 142491000	grp__unlabeled__ac0c816fdb__0003	low	T6-signature	callees-group size=16	signature
@@ -48661,7 +48680,7 @@ entry	name	confidence	tier	evidence	source
 1425a51b0	wraps__memcpy_3163	medium	T3-single-api	calls memcpy; size=1032; deg_in=1	pipeline
 1425a55c0	unlabeled_speechscanner	medium			ledger
 1425a56f0	wraps__Sleep_0032	medium	T3-single-api	calls Sleep; size=183; deg_in=1	pipeline
-1425a57b0	unlabeled_audioframetimer	medium			ledger
+1425a57b0	audio_frame_timer	observed	hand	couples the audio clock to the frame loop (shared with audio)	hand_ledger
 1425a5990	grp__unlabeled__atan2f+cosf+memcpy+sinf__0002	low	T6-signature	api-group size=4	signature
 1425a64c0	wraps__memcpy_3362	medium	T3-single-api	calls memcpy; size=11; deg_in=3	pipeline
 1425a6560	unlabeled_3ff_center	medium			ledger
@@ -49143,12 +49162,12 @@ entry	name	confidence	tier	evidence	source
 142633640	grp__unlabeled__datb867fec92f__0030	low	T6-signature	data-group size=36	signature
 142633880	unlabeled_microsubtype	medium			ledger
 142633b70	grp__unlabeled__datb867fec92f__0031	low	T6-signature	data-group size=36	signature
-142633c70	unlabeled_interactsubtype	medium			ledger
+142633c70	face_animation_set	observed	hand	face-animation set (`plfaceanims`, `pedfaceanims`)	hand_ledger
 142634990	unlabeled_vehheatfac	medium			ledger
 142634af0	unlabeled_crimestgendrsn	medium			ledger
 142635490	wraps__memcpy_3111	medium	T3-single-api	calls memcpy; size=185; deg_in=0	pipeline
 142635630	grp__unlabeled__datb867fec92f__0032	low	T6-signature	data-group size=36	signature
-142635a40	unlabeled_ammothrowamt	medium			ledger
+142635a40	melee_projectile_handling	inferred	hand	melee/projectile handling (`ammothrowamt`, `wpnmelee`)	hand_ledger
 142636740	wraps__memcpy_3112	medium	T3-single-api	calls memcpy; size=205; deg_in=0	pipeline
 142636850	grp__unlabeled__9a26f92c1f__0001	low	T6-signature	callees-group size=3	signature
 142636d10	grp__unlabeled__dat8ba4790628__0000	low	T6-signature	data-group size=3	signature
@@ -52180,8 +52199,8 @@ entry	name	confidence	tier	evidence	source
 1427ef310	thunk__unlabeled__1427ef410	high	T2-thunk	single callee FUN_1427ef410; size=25	pipeline
 1427ef3e0	thunk__unlabeled__140597ea0_0001	high	T2-thunk	single callee FUN_140597ea0; size=33	pipeline
 1427ef480	thunk__unlabeled__1427ef4c0	high	T2-thunk	single callee FUN_1427ef4c0; size=31	pipeline
-1427ef4c0	unlabeled_movie	medium			ledger
-1427ef740	unlabeled_movie	medium			ledger
+1427ef4c0	movie_handler_a	observed	hand	generic `movie` handler (out-degree 12)	hand_ledger
+1427ef740	movie_handler_b	observed	hand	tiny trampoline to `movie_handler_a`	hand_ledger
 1427ef8a0	grp__unlabeled__dat2a0c439552__0001	low	T6-signature	data-group size=5	signature
 1427ef950	wraps__memcpy_3321	medium	T3-single-api	calls memcpy; size=307; deg_in=1	pipeline
 1427efbb0	dref__14abcd238__fam__0125	low	T7-family	data-ref cluster size=166	family
@@ -58069,7 +58088,7 @@ entry	name	confidence	tier	evidence	source
 142b8f3d0	wraps__memcpy_3936	medium	T3-single-api	calls memcpy; size=948; deg_in=2	pipeline
 142b8f790	thunk__unlabeled__140dcee30_0001	high	T2-thunk	single callee FUN_140dcee30; size=51	pipeline
 142b8faf0	thunk__unlabeled__14526ac00_0010	high	T2-thunk	single callee FUN_14526ac00; size=42	pipeline
-142b8fb20	unlabeled_animscenestore	medium			ledger
+142b8fb20	animscene_store_init	observed	hand	**AnimSceneStore** init/registration: wires ~310 animation-scene handlers into global vtables; the map of every anim-scene handler (runs once at startup, not a direct FPS lever); also the central animation dispatch store	hand_ledger
 142b93b20	grp__unlabeled__1babf0a849__0002	low	T6-signature	callees-group size=6	signature
 142b94130	thunk__unlabeled__142bb14a0	high	T2-thunk	single callee FUN_142bb14a0; size=5	pipeline
 142b94140	thunk__unlabeled__145cf1850	high	T2-thunk	single callee FUN_145cf1850; size=28	pipeline
@@ -68468,7 +68487,7 @@ entry	name	confidence	tier	evidence	source
 1432b5960	grp__unlabeled__edcb2a59b8__0014	low	T6-signature	callees-group size=19	signature
 1432b5c10	grp__unlabeled__edcb2a59b8__0015	low	T6-signature	callees-group size=19	signature
 1432b5c40	unlabeled_fpweaponreddotmotionblurmask	medium			ledger
-1432b5e50	unlabeled_alphatransmissionliquidmask	medium			ledger
+1432b5e50	vehicle_glass_render	observed	hand	vehicle glass/transparency render (`standard_vehicle_glass_crack`, `alphatransmission*`; large, out-degree 32)	hand_ledger
 1432ba0e0	grp__unlabeled__edcb2a59b8__0016	low	T6-signature	callees-group size=19	signature
 1432ba140	wraps__memcpy_4499	medium	T3-single-api	calls memcpy; size=2502; deg_in=1	pipeline
 1432bab10	grp__unlabeled__edcb2a59b8__0017	low	T6-signature	callees-group size=19	signature
@@ -76001,7 +76020,7 @@ entry	name	confidence	tier	evidence	source
 14374f0d0	dref__145fc6ed8__fam__1552	low	T7-family	data-ref cluster size=2733	family
 14374f100	dref__145fc6ed8__fam__1553	low	T7-family	data-ref cluster size=2733	family
 14374f160	unlabeled_init	medium			ledger
-14374f390	unlabeled_trailmappropdeepsurfaceflatten	medium			ledger
+14374f390	render_target_pass_registry	observed	hand	builds the named G-buffer + aux target list (97 passes/materials, each suffixed `_draw`); largest fn in the render set	hand_ledger
 143750ce0	thunk__unlabeled__14593bd40	high	T2-thunk	single callee FUN_14593bd40; size=16	pipeline
 143750e70	grp__unlabeled__d7b2e6d742__0013	low	T6-signature	callees-group size=15	signature
 143751e70	unlabeled_0x65f41edd	medium			ledger
@@ -78636,7 +78655,7 @@ entry	name	confidence	tier	evidence	source
 1439cc540	wraps__memcpy_5068	medium	T3-single-api	calls memcpy; size=118; deg_in=1	pipeline
 1439cc5c0	grp__unlabeled__date553619ba9__0001	low	T6-signature	data-group size=3	signature
 1439cc7b0	grp__unlabeled__d314a49e82__0004	low	T6-signature	callees-group size=5	signature
-1439cccf0	unlabeled_movies	medium			ledger
+1439cccf0	movies_dir_resolver_b	observed	hand	resolves the `movies/` asset directory (cont.)	hand_ledger
 1439cd540	thunk__unlabeled__140003a10_2903	high	T2-thunk	single callee FUN_140003a10; size=42	pipeline
 1439cd5a0	thunk__unlabeled__140003a10_2904	high	T2-thunk	single callee FUN_140003a10; size=46	pipeline
 1439cd5f0	grp__unlabeled__85d62f0d4f__0054	low	T6-signature	callees-group size=68	signature
@@ -79290,7 +79309,7 @@ entry	name	confidence	tier	evidence	source
 143a8d4b0	wraps__CloseHandle_0070	medium	T3-single-api	calls CloseHandle; size=1230; deg_in=1	pipeline
 143a8db70	grp__unlabeled__971f5983ad__0568	low	T6-signature	callees-group size=848	signature
 143a8dd10	grp__unlabeled__datde49da6a88__0007	low	T6-signature	data-group size=11	signature
-143a8dda0	unlabeled_navmeshes	medium			ledger
+143a8dda0	navmesh_pathfinding_a	observed	hand	navmesh pathfinding (`navmeshes`)	hand_ledger
 143a8def0	wraps__memcpy_5133	medium	T3-single-api	calls memcpy; size=1410; deg_in=1	pipeline
 143a8e5f0	grp__unlabeled__dat06d41b1411__0000	low	T6-signature	data-group size=8	signature
 143a8e6e0	grp__unlabeled__dat06d41b1411__0001	low	T6-signature	data-group size=8	signature
@@ -83740,7 +83759,7 @@ entry	name	confidence	tier	evidence	source
 143cefeb0	thunk__unlabeled__140003a10_3003	high	T2-thunk	single callee FUN_140003a10; size=89	pipeline
 143cf0070	thunk__unlabeled__140003a10_3004	high	T2-thunk	single callee FUN_140003a10; size=15	pipeline
 143cf00c0	grp__unlabeled__79785280a3__0008	low	T6-signature	callees-group size=10	signature
-143cf00f0	unlabeled_interior_accessories	medium			ledger
+143cf00f0	utility_ai	inferred	hand	utility-based behavior scoring (`utility`, out-degree 25)	hand_ledger
 143cf12f0	thunk__unlabeled__1407cc710_0025	high	T2-thunk	single callee FUN_1407cc710; size=47	pipeline
 143cf1350	wraps__memset_1708	medium	T3-single-api	calls memset; size=419; deg_in=0	pipeline
 143cf1640	grp__unlabeled__7919d31e62__0002	low	T6-signature	callees-group size=4	signature
@@ -84652,7 +84671,7 @@ entry	name	confidence	tier	evidence	source
 143da6970	unlabeled_scs_requestid	medium			ledger
 143da69d0	unlabeled_location	medium			ledger
 143da7240	wraps__memcpy_5355	medium	T3-single-api	calls memcpy; size=2163; deg_in=0	pipeline
-143da7ad0	unlabeled_ros_securityflags	medium			ledger
+143da7ad0	ros_session_ticket_handler	inferred	hand	ROS session-ticket auth handshake (`ros-sessionticket`)	hand_ledger
 143da8290	unlabeled_ros_rockstargames_com	medium			ledger
 143da9110	grp__unlabeled__636cecf16d__0002	low	T6-signature	callees-group size=7	signature
 143da9320	thunk__unlabeled__141238090	high	T2-thunk	single callee FUN_141238090; size=26	pipeline
@@ -84792,14 +84811,14 @@ entry	name	confidence	tier	evidence	source
 143dc3e70	unlabeled_isxblsg	medium			ledger
 143dc43e0	thunk__unlabeled__145763fc0_0004	high	T2-thunk	single callee FUN_145763fc0; size=65	pipeline
 143dc46a0	grp__unlabeled__a3b359518a__0003	low	T6-signature	callees-group size=13	signature
-143dc4780	unlabeled_countrycode	medium			ledger
+143dc4780	region_code_manager	observed	hand	region-code manager (`regioncode`, out-degree 19)	hand_ledger
 143dc5450	unlabeled_invalidargument	medium			ledger
 143dc54a0	thunk__unlabeled__144f136b0	high	T2-thunk	single callee FUN_144f136b0; size=12	pipeline
 143dc55a0	wraps__memset_1638	medium	T3-single-api	calls memset; size=918; deg_in=1	pipeline
 143dc5dc0	unlabeled_platformname	medium			ledger
 143dc6020	wraps__strlen_0170	medium	T3-single-api	calls strlen; size=120; deg_in=0	pipeline
 143dc6220	unlabeled_notallowed	medium			ledger
-143dc6270	unlabeled_disabledsecurityflags	medium			ledger
+143dc6270	session_ticket_parser	observed	hand	parses the ROS session ticket (JSON-like: `SessionKey`, `Region`, `CloudKey`, `Privileges`, …); **aborts** if `SessionKey` absent or `PosixTime` unparseable; also the region/tile lifetime authority for world streaming	hand_ledger
 143dc6640	str__unlabeled__d_0008	medium	T4-string	strings=1; size=1390	pipeline
 143dc6bb0	unlabeled_ros_rockstargames_com	medium			ledger
 143dc6d60	grp__unlabeled__memcpy+strlen__0031	low	T6-signature	api-group size=46	signature
@@ -91599,7 +91618,7 @@ entry	name	confidence	tier	evidence	source
 14416bfb0	dref__145fc6ed8,14615a290,14615ad78__fam__0029	low	T7-family	data-ref cluster size=64	family
 14416c280	wraps__memcpy_5976	medium	T3-single-api	calls memcpy; size=728; deg_in=1	pipeline
 14416c990	dref__14abb6918__fam__1901	low	T7-family	data-ref cluster size=2509	family
-14416cac0	unlabeled_core_cameras_cinematic	medium			ledger
+14416cac0	cinematic_camera_core	observed	hand	`core_cameras_cinematic` — the hub scripted cutscene cameras route through (in-degree 4)	hand_ledger
 14416cb60	dref__149a631f0__fam__0050	low	T7-family	data-ref cluster size=74	family
 14416d450	thunk__unlabeled__140bb6f70_0002	high	T2-thunk	single callee FUN_140bb6f70; size=88	pipeline
 14416d4b0	wraps__memcpy_5977	medium	T3-single-api	calls memcpy; size=566; deg_in=1	pipeline
@@ -92156,7 +92175,7 @@ entry	name	confidence	tier	evidence	source
 1441db430	wraps__strlen_0217	medium	T3-single-api	calls strlen; size=197; deg_in=3	pipeline
 1441db500	grp__unlabeled__memcpy+strlen__0038	low	T6-signature	api-group size=46	signature
 1441db510	grp__unlabeled__memcpy+strlen__0039	low	T6-signature	api-group size=46	signature
-1441db790	unlabeled_transfer_encoding	medium			ledger
+1441db790	streaming_chunk_manager	observed	hand	streaming chunk manager (`chunked`, in-degree 4, out-degree 44)	hand_ledger
 1441dc660	dref__14678d1bb__fam__0197	low	T7-family	data-ref cluster size=264	family
 1441dc990	str__unlabeled__False_0001	medium	T4-string	strings=2; size=657	pipeline
 1441dcc30	unlabeled_r_n_r_n	medium			ledger
@@ -95847,16 +95866,17 @@ entry	name	confidence	tier	evidence	source
 1443a4f20	grp__unlabeled__b4e329e60c__0185	low	T6-signature	callees-group size=221	signature
 1443a5150	grp__unlabeled__datfa851cb827__0000	low	T6-signature	data-group size=3	signature
 1443a5310	grp__unlabeled__b4e329e60c__0186	low	T6-signature	callees-group size=221	signature
-1443a53a0	grp__unlabeled__b4e329e60c__0187	low	T6-signature	callees-group size=221	signature
+1443a53a0	module_registry_iterate_a	observed	hand	walks registry array; TLS on-demand init	hand_ledger
 1443a53c0	wraps__CloseHandle_0078	medium	T3-single-api	calls CloseHandle; size=12; deg_in=1	pipeline
 1443a5a50	wraps__memcpy_6003	medium	T3-single-api	calls memcpy; size=1171; deg_in=1	pipeline
 1443a5ef0	unlabeled_h_ik	medium			ledger
 1443a6110	wraps__ApuAlloc	medium	T3-single-api	calls ApuAlloc; size=33; deg_in=2	pipeline
 1443a61f0	thunk__unlabeled__141e09fb0	high	T2-thunk	single callee FUN_141e09fb0; size=94	pipeline
 1443a6340	grp__unlabeled__dat1abcab907f__0002	low	T6-signature	data-group size=3	signature
-1443a6420	unlabeled_driversettings_numframebuffers_g	medium			ledger
+1443a6420	audio_system_init	observed	hand	reads driver setting `driverSettings_NumFrameBuffers_Gen9` (default **300**); registers the job worker (`_DAT_149ae9990 = audio_tick_job_worker`); sets sleep interval=2, 256-slot × `0x400` zero-table	hand_ledger
 1443a6790	wraps__memset_2226	medium	T3-single-api	calls memset; size=181; deg_in=1	pipeline
 1443a6990	grp__unlabeled__ef3ca748ef__0004	low	T6-signature	callees-group size=5	signature
+1443a6b40	module_registry_iterate_b	observed	hand	walks registry array	hand_ledger
 1443a6d50	thunk__unlabeled__144d9f6a0	high	T2-thunk	single callee FUN_144d9f6a0; size=7	pipeline
 1443a6d60	dref__145f437c0,145f43800,145f43804__fam__0167	low	T7-family	data-ref cluster size=209	family
 1443a7750	thunk__unlabeled__144ee9b80	high	T2-thunk	single callee FUN_144ee9b80; size=25	pipeline
@@ -95888,7 +95908,7 @@ entry	name	confidence	tier	evidence	source
 1443ada70	wraps__CloseHandle_0079	medium	T3-single-api	calls CloseHandle; size=166; deg_in=0	pipeline
 1443adc40	grp__unlabeled__QueryPerformanceCounter+Sleep__0006	low	T6-signature	api-group size=7	signature
 1443ade50	wraps__WaitForSingleObject_0006	medium	T3-single-api	calls WaitForSingleObject; size=215; deg_in=1	pipeline
-1443ae230	wraps__Sleep_0046	medium	T3-single-api	calls Sleep; size=215; deg_in=1	pipeline
+1443ae230	audio_tick_sleep_wrapper	observed	hand	direct-thread path: one-shot setup then `Sleep(interval)` (interval `DAT_149ae9988`=2) → `audio_system_tick`; cancellation-checked	hand_ledger
 1443ae310	wraps__WaitForSingleObject_0007	medium	T3-single-api	calls WaitForSingleObject; size=615; deg_in=1	pipeline
 1443ae7b0	thunk__unlabeled__1443ae580	high	T2-thunk	single callee FUN_1443ae580; size=76	pipeline
 1443ae920	wraps__XApuDisconnect	medium	T3-single-api	calls XApuDisconnect; size=37; deg_in=1	pipeline
@@ -95897,7 +95917,7 @@ entry	name	confidence	tier	evidence	source
 1443ae9e0	wraps__XMemFree_0001	medium	T3-single-api	calls XMemFree; size=29; deg_in=2	pipeline
 1443aea00	wraps__XDspDisconnect_0001	medium	T3-single-api	calls XDspDisconnect; size=5; deg_in=0	pipeline
 1443aea10	wraps__ApuFree	medium	T3-single-api	calls ApuFree; size=5; deg_in=0	pipeline
-1443aee50	wraps__XApuConnect	medium	T3-single-api	calls XApuConnect; size=40; deg_in=1	pipeline
+1443aee50	apu_connect	observed	hand	`XApuConnect`	hand_ledger
 1443aef80	grp__unlabeled__1b33cde005__0003	low	T6-signature	callees-group size=5	signature
 1443af0f0	grp__unlabeled__datb4ac936648__0000	low	T6-signature	data-group size=4	signature
 1443af110	wraps__memcpy_6030	medium	T3-single-api	calls memcpy; size=110; deg_in=1	pipeline
@@ -95906,7 +95926,7 @@ entry	name	confidence	tier	evidence	source
 1443af570	grp__unlabeled__dat8bc6c5181a__0012	low	T6-signature	data-group size=22	signature
 1443afae0	wraps__CloseHandle_0080	medium	T3-single-api	calls CloseHandle; size=5; deg_in=0	pipeline
 1443afb40	wraps__CloseHandle_0081	medium	T3-single-api	calls CloseHandle; size=232; deg_in=2	pipeline
-1443afc30	wraps__CloseHandle_0082	medium	T3-single-api	calls CloseHandle; size=503; deg_in=1	pipeline
+1443afc30	module_registry_iterate_c	observed	hand	walks registry array	hand_ledger
 1443b0160	grp__unlabeled__dat01a7cd27ec__0008	low	T6-signature	data-group size=11	signature
 1443b03d0	grp__unlabeled__datb79970a21f__0001	low	T6-signature	data-group size=5	signature
 1443b0d00	thunk__unlabeled__1443b0d40	high	T2-thunk	single callee FUN_1443b0d40; size=49	pipeline
@@ -97483,7 +97503,7 @@ entry	name	confidence	tier	evidence	source
 144454650	dref__14abbf348__fam__0252	low	T7-family	data-ref cluster size=343	family
 144454730	dref__14abbf348__fam__0253	low	T7-family	data-ref cluster size=343	family
 144454940	grp__unlabeled__38e4a86ae1__0004	low	T6-signature	callees-group size=5	signature
-144454be0	unlabeled_buoyancyfactor	medium			ledger
+144454be0	inertia_gravity_config	observed	hand	inertia/gravity config (`inertiascale`, `anginertia`, `gravityfactor`)	hand_ledger
 144454e10	thunk__unlabeled__144f5b760	high	T2-thunk	single callee FUN_144f5b760; size=70	pipeline
 144454e60	unlabeled_propertyflags	medium			ledger
 144455000	unlabeled_angularv2	medium			ledger
@@ -105025,7 +105045,7 @@ entry	name	confidence	tier	evidence	source
 1447d0eb0	thunk__unlabeled__140003ab0_1397	high	T2-thunk	single callee FUN_140003ab0; size=70	pipeline
 1447d0f00	wraps__memcpy_6449	medium	T3-single-api	calls memcpy; size=185; deg_in=0	pipeline
 1447d0fc0	unlabeled_radiusaroundcentroid	medium			ledger
-1447d1140	unlabeled_numtotalpoints	medium			ledger
+1447d1140	cell_size_config	observed	hand	grid cell-size config (`cellsizex:`, `cellsizey:`)	hand_ledger
 1447d1290	dref__14615a130__fam__0035	low	T7-family	data-ref cluster size=59	family
 1447d1650	dref__145fc6f10__fam__0380	low	T7-family	data-ref cluster size=566	family
 1447d1a00	wraps__memset_2333	medium	T3-single-api	calls memset; size=818; deg_in=2	pipeline
@@ -106035,8 +106055,8 @@ entry	name	confidence	tier	evidence	source
 1448966c0	unlabeled_version	medium			ledger
 144896770	unlabeled_type	medium			ledger
 1448967e0	thunk__unlabeled__144fb0750_0014	high	T2-thunk	single callee FUN_144fb0750; size=19	pipeline
-144896800	unlabeled_rollingfriction	medium			ledger
-1448968e0	unlabeled_trollingfriction	medium			ledger
+144896800	wheel_friction_config_a	inferred	hand	wheel/vehicle friction config (feeds vehicles)	hand_ledger
+1448968e0	wheel_friction_config_b	inferred	hand	wheel/vehicle friction config (cont.)	hand_ledger
 144896a20	thunk__unlabeled__1406d25e0_0004	high	T2-thunk	single callee FUN_1406d25e0; size=75	pipeline
 144896a70	dref__145fc6ed8,145fc6f10__fam__0091	low	T7-family	data-ref cluster size=139	family
 144896f80	thunk__unlabeled__140003ab0_1382	high	T2-thunk	single callee FUN_140003ab0; size=43	pipeline
@@ -115953,7 +115973,7 @@ entry	name	confidence	tier	evidence	source
 144d41f40	grp__ui_scripting__fd389df07d__0010	low	T6-signature	callees-group size=21	signature
 144d41fe0	grp__ui_scripting__1648daa259__0004	low	T6-signature	callees-group size=17	signature
 144d42090	grp__ui_scripting__1648daa259__0005	low	T6-signature	callees-group size=17	signature
-144d42230	ui_scripting_gamepadanalogevent	medium			ledger
+144d42230	gamepad_input_handler	observed	hand	gamepad/controller input (`gamepadanalogevent`, `controlleridx`)	hand_ledger
 144d42710	ui_scripting_property_s_not_found_on_flash_ev	medium			ledger
 144d42bb0	thunk__ui_scripting__140d055a0_0001	high	T2-thunk	single callee FUN_140d055a0; size=81	pipeline
 144d42c40	thunk__ui_scripting__140df03b0_0011	high	T2-thunk	single callee FUN_140df03b0; size=39	pipeline
@@ -116386,7 +116406,7 @@ entry	name	confidence	tier	evidence	source
 144d713b0	grp__ui_scripting__fd389df07d__0019	low	T6-signature	callees-group size=21	signature
 144d714a0	ui_scripting_errorevent	medium			ledger
 144d71890	ui_scripting_error	medium			ledger
-144d71a90	ui_scripting_accelerometerevent	medium			ledger
+144d71a90	acceleration_vector_handler	inferred	hand	acceleration-vector handling (`accelerationx/y/z`)	hand_ledger
 144d71f50	thunk__ui_scripting__140df03b0_0018	high	T2-thunk	single callee FUN_140df03b0; size=39	pipeline
 144d71f80	thunk__ui_scripting__141bce840_0016	high	T2-thunk	single callee FUN_141bce840; size=39	pipeline
 144d72050	thunk__ui_scripting__140d04d10_0015	high	T2-thunk	single callee FUN_140d04d10; size=32	pipeline
@@ -116751,7 +116771,7 @@ entry	name	confidence	tier	evidence	source
 144d9d7a0	hub__unlabeled__144d9d7a0	low	T5-hub	deg_in=679	pipeline
 144d9d800	grp__unlabeled__dat64072fea70__0004	low	T6-signature	data-group size=7	signature
 144d9d990	thunk__unlabeled__144d9d9a0	high	T2-thunk	single callee FUN_144d9d9a0; size=12	pipeline
-144d9dab0	hub_008	low			ledger
+144d9dab0	spinlock_leave_reentrant	observed	hand	release: decrement recursion@+8; on 0, spin-release the owner word and wake one waiter via `FUN_1400062d0`	hand_ledger
 144d9daf0	thunk__unlabeled__144d9db10_0001	high	T2-thunk	single callee FUN_144d9db10; size=30	pipeline
 144d9db10	thunk__unlabeled__144d9db40_0003	high	T2-thunk	single callee FUN_144d9db40; size=34	pipeline
 144d9dc60	grp__unlabeled__ac0c816fdb__0006	low	T6-signature	callees-group size=16	signature
@@ -117035,6 +117055,7 @@ entry	name	confidence	tier	evidence	source
 144dcae80	thunk__unlabeled__144dcbbd0	high	T2-thunk	single callee FUN_144dcbbd0; size=56	pipeline
 144dcbbd0	thunk__unlabeled__144dcbc40	high	T2-thunk	single callee FUN_144dcbc40; size=12	pipeline
 144dcbbe0	thunk__unlabeled__144dcbc10	high	T2-thunk	single callee FUN_144dcbc10; size=48	pipeline
+144dcbc10	module_registry_get	observed	hand	returns `descriptor + *(u32*)(desc+0xc8)*0x28` — the module's ring base	hand_ledger
 144dcbc40	wraps__memcpy_6648	medium	T3-single-api	calls memcpy; size=94; deg_in=2	pipeline
 144dcbca0	wraps__memset_2365	medium	T3-single-api	calls memset; size=1741; deg_in=1	pipeline
 144dcc6c0	wraps__memcpy_6649	medium	T3-single-api	calls memcpy; size=224; deg_in=1	pipeline
@@ -117684,9 +117705,12 @@ entry	name	confidence	tier	evidence	source
 144e52860	hub__unlabeled__144e52860	low	T5-hub	deg_in=952	pipeline
 144e528c0	thunk__unlabeled__1450cb5f0	high	T2-thunk	single callee FUN_1450cb5f0; size=17	pipeline
 144e528e0	dref__149f13f20__fam__0233	low	T7-family	data-ref cluster size=234	family
-144e529a0	hub__unlabeled__144e529a0	low	T5-hub	deg_in=298	pipeline
+144e52950	tls_flag_finalize	observed	hand	sets TLS byte +`0x7ae` = 2 when the flag was set	hand_ledger
+144e52970	tls_flag_set	observed	hand	sets TLS byte at +`0x7ae` if different; returns whether it changed	hand_ledger
+144e529a0	tls_ctx_release	observed	hand	clears TLS+`0x10e0`; runs destructor via `thunk_FUN_144e52a00`	hand_ledger
 144e52a00	thunk__unlabeled__140003ab0_1463	high	T2-thunk	single callee FUN_140003ab0; size=50	pipeline
-144e52aa0	hub__unlabeled__144e52aa0	low	T5-hub	deg_in=298	pipeline
+144e52aa0	tls_ctx_acquire	observed	hand	acquires per-thread context; stores at TLS+`0x10e0`; resolves module index via registry scan; ctx+`0x28` = index or -1	hand_ledger
+144e52b80	module_index_lookup	observed	hand	linear scan of module registry (array `DAT_149ae9950`, count `DAT_149ae9958`); matches field +`0xc0`; -1 if absent	hand_ledger
 144e52e50	dref__14ab73a8c,14ab73aa0__fam__0081	low	T7-family	data-ref cluster size=94	family
 144e52f00	thunk__unlabeled__144dcbb90_0003	high	T2-thunk	single callee FUN_144dcbb90; size=49	pipeline
 144e530e0	grp__unlabeled__dat44430ef545__0002	low	T6-signature	data-group size=3	signature
@@ -117763,6 +117787,7 @@ entry	name	confidence	tier	evidence	source
 144e646a0	grp__unlabeled__9fceabe6e2__0002	low	T6-signature	callees-group size=4	signature
 144e64860	wraps__memcpy_6685	medium	T3-single-api	calls memcpy; size=257; deg_in=1	pipeline
 144e64970	wraps__memcpy_6686	medium	T3-single-api	calls memcpy; size=377; deg_in=1	pipeline
+144e64eb0	apu_slot_release	observed	hand	pushes the slot back, sets slot = -1	hand_ledger
 144e64f00	wraps__memcpy_6687	medium	T3-single-api	calls memcpy; size=279; deg_in=13	pipeline
 144e659e0	dref__146159c28__fam__0102	low	T7-family	data-ref cluster size=127	family
 144e65ce0	grp__unlabeled__3336a5b131__0004	low	T6-signature	callees-group size=7	signature
@@ -118093,10 +118118,11 @@ entry	name	confidence	tier	evidence	source
 144eaa5a0	thunk__unlabeled__144eaa5c0_0002	high	T2-thunk	single callee FUN_144eaa5c0; size=30	pipeline
 144eaa5c0	dref__14abbe024,14abbe030,14abbe040__fam__0058	low	T7-family	data-ref cluster size=105	family
 144eaa610	dref__14abbe024,14abbe030,14abbe040__fam__0059	low	T7-family	data-ref cluster size=105	family
-144eaa820	grp__unlabeled__XApuDequeueResult+XApuGetResultCount__0000	low	T6-signature	api-group size=3	signature
-144eaa830	grp__unlabeled__XApuDequeueResult+XApuGetResultCount__0001	low	T6-signature	api-group size=3	signature
-144eaa840	grp__unlabeled__XApuDequeueResult+XApuGetResultCount__0002	low	T6-signature	api-group size=3	signature
-144eaa940	wraps__memmove_0974	medium	T3-single-api	calls memmove; size=35; deg_in=8	pipeline
+144eaa820	apu_drain_results_a	observed	hand	`XApuGetResultCount` + `XApuDequeueResult`; releases slots on RESET(`kind=5`,`state==2`) or DEACTIVATE(`kind=2`) — head of a 3-fn cluster (`…820/830/840`)	hand_ledger
+144eaa830	apu_drain_results_b	observed	hand	drain-results cluster (cont.)	hand_ledger
+144eaa840	apu_drain_results_c	observed	hand	drain-results cluster (cont.)	hand_ledger
+144eaa940	apu_set_stream_state	observed	hand	writes the per-stream state word	hand_ledger
+144eaa970	apu_on_deactivate_result	observed	hand	release path for DEACTIVATE	hand_ledger
 144eaa9b0	wraps__memmove_0975	medium	T3-single-api	calls memmove; size=439; deg_in=0	pipeline
 144eaab70	dref__14abce178,14abce1e8,14abce1f8__fam__1973	low	T7-family	data-ref cluster size=2106	family
 144eaac10	grp__unlabeled__6b54174dac__0001	low	T6-signature	callees-group size=3	signature
@@ -118723,8 +118749,12 @@ entry	name	confidence	tier	evidence	source
 144f200a0	hub__unlabeled__144f200a0	low	T5-hub	deg_in=818	pipeline
 144f202c0	thunk__unlabeled__144f20320	high	T2-thunk	single callee FUN_144f20320; size=94	pipeline
 144f205e0	grp__unlabeled__dat96d19825d9__0004	low	T6-signature	data-group size=5	signature
-144f20900	wraps__XApuEnqueueCommand_0001	medium	T3-single-api	calls XApuEnqueueCommand; size=73; deg_in=1	pipeline
-144f20990	wraps__memmove_0977	medium	T3-single-api	calls memmove; size=200; deg_in=2	pipeline
+144f20630	apu_process_frame	observed	hand	per-frame APU pump: pumps queues, walks the stream ring (count `DAT_149ae8950`, array `DAT_149ae8948`), state transitions, AVX2 ring compaction (`vpmaskmovq`)	hand_ledger
+144f20900	apu_enqueue_deactivate	observed	hand	`kind=2`, then `apu_set_stream_state(stream, 3)`	hand_ledger
+144f20950	apu_pump_queues	observed	hand	drains two pending queues: head `DAT_149ae8c70` (unconditional) then `DAT_149ae8c80` gated on `g_apu_free_count != 0`	hand_ledger
+144f20990	apu_submit_pending_queue	observed	hand	walks pending work (stride `0x28`); calls the gate per item; on 0 **breaks** and `memmove`s the remainder to the front	hand_ledger
+144f20a60	apu_slot_acquire	observed	hand	the gate; 128-slot pool; returns 0 when the free list is exhausted (`head == 0x80`)	hand_ledger
+144f20ad0	apu_enqueue_process	observed	hand	enqueues `kind=3` PROCESS, `frame_count=0x3c0` (960 = 20 ms @ 48 kHz)	hand_ledger
 144f20ff0	dref__14abbeecc,14abbeed8,14abbeee8__fam__0179	low	T7-family	data-ref cluster size=241	family
 144f21040	thunk__unlabeled__144f21050	high	T2-thunk	single callee FUN_144f21050; size=9	pipeline
 144f21050	thunk__unlabeled__14537f860	high	T2-thunk	single callee FUN_14537f860; size=55	pipeline
@@ -118896,6 +118926,7 @@ entry	name	confidence	tier	evidence	source
 144f4b450	grp__unlabeled__971f5983ad__0737	low	T6-signature	callees-group size=848	signature
 144f4b4a0	thunk__unlabeled__1400bc770	high	T2-thunk	single callee FUN_1400bc770; size=94	pipeline
 144f4b590	grp__unlabeled__971f5983ad__0738	low	T6-signature	callees-group size=848	signature
+144f4b620	spinlock_yield	inferred	hand	contention back-off called from `spinlock_enter_reentrant` (likely `SwitchToThread`/`Sleep`)	hand_ledger
 144f4b6a0	dref__14abbdfe4,14abbdff0,14abbe000__fam__0116	low	T7-family	data-ref cluster size=151	family
 144f4b6f0	dref__146159d80__fam__0046	low	T7-family	data-ref cluster size=65	family
 144f4c680	grp__unlabeled__dat41d4d3bd03__0001	low	T6-signature	data-group size=7	signature
@@ -119266,7 +119297,7 @@ entry	name	confidence	tier	evidence	source
 144f96890	wraps__memcpy_6773	medium	T3-single-api	calls memcpy; size=383; deg_in=4	pipeline
 144f96a30	hub__unlabeled__144f96a30	low	T5-hub	deg_in=357	pipeline
 144f96af0	dref__146159b38__fam__0050	low	T7-family	data-ref cluster size=55	family
-144f97130	hub_009	low			ledger
+144f97130	arena_alloc_current	observed	hand	allocates from the TLS current-arena pointer (slot `0x13a8`)	hand_ledger
 144f97150	thunk__unlabeled__144f971b0	high	T2-thunk	single callee FUN_144f971b0; size=16	pipeline
 144f97160	thunk__unlabeled__144f97180	high	T2-thunk	single callee FUN_144f97180; size=22	pipeline
 144f97180	thunk__unlabeled__144f97200	high	T2-thunk	single callee FUN_144f97200; size=44	pipeline
@@ -119397,7 +119428,7 @@ entry	name	confidence	tier	evidence	source
 144faa760	grp__unlabeled__dat5ca81b4413__0016	low	T6-signature	data-group size=19	signature
 144fab120	hub__unlabeled__144fab120	low	T5-hub	deg_in=741	pipeline
 144fab170	dref__14abbf348__fam__0285	low	T7-family	data-ref cluster size=343	family
-144fac3c0	hub__unlabeled__144fac3c0	low	T5-hub	deg_in=250	pipeline
+144fac3c0	uma_arena_alloc_guarded	observed	hand	**get-or-allocate**: virtual getter first (`alloc_ctx_virtual_get`); if null and size≠0, state-gate on `*(arena+0x18)`, then delegate to `uma_arena_alloc_worker`; returns cached pointer on repeat (251 callers)	hand_ledger
 144fac420	thunk__unlabeled__140104bc0	high	T2-thunk	single callee FUN_140104bc0; size=28	pipeline
 144fac560	thunk__unlabeled__140104bc0_0001	high	T2-thunk	single callee FUN_140104bc0; size=48	pipeline
 144fac590	thunk__unlabeled__144f47530	high	T2-thunk	single callee FUN_144f47530; size=80	pipeline
@@ -119557,6 +119588,7 @@ entry	name	confidence	tier	evidence	source
 144fc76c0	wraps__memset_2418	medium	T3-single-api	calls memset; size=1018; deg_in=5	pipeline
 144fc7d30	grp__unlabeled__datd101c0b361__0002	low	T6-signature	data-group size=3	signature
 144fc9930	hub__unlabeled__144fc9930	low	T5-hub	deg_in=543	pipeline
+144fc99c0	uma_arena_table_get	observed	hand	the arena-table accessor: `(&DAT_14aad45b8)[index*9 + field]`; ~1,600 call sites across all slots; pure index, no callee	hand_ledger
 144fc9a80	wraps__memcpy_6765	medium	T3-single-api	calls memcpy; size=199; deg_in=1	pipeline
 144fc9b60	dref__14abbe024,14abbe030,14abbe040__fam__0074	low	T7-family	data-ref cluster size=105	family
 144fc9bb0	grp__unlabeled__datb8e4abcc85__0002	low	T6-signature	data-group size=5	signature
@@ -119564,7 +119596,7 @@ entry	name	confidence	tier	evidence	source
 144fca140	grp__unlabeled__dat4a3478071a__0002	low	T6-signature	data-group size=3	signature
 144fca290	thunk__unlabeled__144e74860_0001	high	T2-thunk	single callee FUN_144e74860; size=53	pipeline
 144fca2d0	grp__unlabeled__dat31cc01b31a__0002	low	T6-signature	data-group size=5	signature
-144fca320	dref__14abbeecc,14abbeed8,14abbeee8__fam__0190	low	T7-family	data-ref cluster size=241	family
+144fca320	handle_resolve_typed	observed	hand	typed-handle resolver: tag bits `0x3e0000==0x60000`, slot `& 0x1ffff`, u16 slot table → `base + slot*stride + 0x1068 + tag*8`	hand_ledger
 144fca3c0	wraps__memcpy_6766	medium	T3-single-api	calls memcpy; size=1929; deg_in=1	pipeline
 144fcacd0	thunk__unlabeled__144e9a0c0	high	T2-thunk	single callee FUN_144e9a0c0; size=9	pipeline
 144fcace0	dref__145fc6f08__fam__0180	low	T7-family	data-ref cluster size=205	family
@@ -119645,8 +119677,8 @@ entry	name	confidence	tier	evidence	source
 144fd8550	grp__unlabeled__dat86e0b5c7cd__0002	low	T6-signature	data-group size=4	signature
 144fd89c0	grp__unlabeled__45a3b870df__0002	low	T6-signature	callees-group size=11	signature
 144fd8de0	thunk__unlabeled__144fd8e20	high	T2-thunk	single callee FUN_144fd8e20; size=50	pipeline
-144fd9d80	hub_040	low			ledger
-144fd9dd0	hub__unlabeled__144fd9dd0	low	T5-hub	deg_in=1086	pipeline
+144fd9d80	tls_arena_swap_restore	observed	hand	restores TLS slot `0x13a8`	hand_ledger
+144fd9dd0	tls_arena_swap_save	observed	hand	writes new arena into TLS slot `0x13a8`, returns previous via param_1	hand_ledger
 144fd9ff0	grp__unlabeled__489aa77a5e__0753	low	T6-signature	callees-group size=960	signature
 144fda6a0	dref__145fc6edc__fam__0352	low	T7-family	data-ref cluster size=416	family
 144fdad60	dref__14abbef4c__fam__0099	low	T7-family	data-ref cluster size=121	family
@@ -120659,7 +120691,7 @@ entry	name	confidence	tier	evidence	source
 1450ceca0	thunk__unlabeled__144fa8720	high	T2-thunk	single callee FUN_144fa8720; size=41	pipeline
 1450cece0	grp__unlabeled__ac0c816fdb__0013	low	T6-signature	callees-group size=16	signature
 1450ced90	grp__unlabeled__dat96822cfe08__0002	low	T6-signature	data-group size=3	signature
-1450cef40	hub__unlabeled__1450cef40	low	T5-hub	deg_in=1229	pipeline
+1450cef40	type_map_lookup	observed	hand	chained hash map `[hash:4][value:4][next:8]`, bucket = `hash % count`; map base/count from `DAT_14abbeef0` (+8/+0x10); 38 distinct type-key constants, none in the RPF9 dict (open item)	hand_ledger
 1450cf200	grp__unlabeled__d9be1e3e5b__0004	low	T6-signature	callees-group size=8	signature
 1450d19b0	grp__unlabeled__4997dfb89b__0003	low	T6-signature	callees-group size=8	signature
 1450d3fc0	wraps__memcpy_6829	medium	T3-single-api	calls memcpy; size=1844; deg_in=1	pipeline
@@ -123228,7 +123260,7 @@ entry	name	confidence	tier	evidence	source
 14537e520	thunk__unlabeled__1406d3bd0_0004	high	T2-thunk	single callee FUN_1406d3bd0; size=37	pipeline
 14537ee10	thunk__unlabeled__1406d7540	high	T2-thunk	single callee FUN_1406d7540; size=74	pipeline
 14537ee60	dref__14abb6918__fam__2380	low	T7-family	data-ref cluster size=2509	family
-14537f810	thunk__unlabeled__1406d8da0	high	T2-thunk	single callee FUN_1406d8da0; size=80	pipeline
+14537f810	audio_tick_job_worker	observed	hand	scheduled-job path: seq-gated (`owner+0x78`), runs the tick, decrements refcount and `SetEvent(owner+0x88)` on last ref (sentinel `0x80000001`)	hand_ledger
 14537f860	wraps__strcmp_0102	medium	T3-single-api	calls strcmp; size=764; deg_in=1	pipeline
 1453808b0	thunk__unlabeled__1453808c0_0001	high	T2-thunk	single callee FUN_1453808c0; size=10	pipeline
 1453808c0	dref__145fc6ed8__fam__2425	low	T7-family	data-ref cluster size=2733	family
@@ -124160,7 +124192,7 @@ entry	name	confidence	tier	evidence	source
 145521e00	wraps__memset_2584	medium	T3-single-api	calls memset; size=527; deg_in=1	pipeline
 1455225c0	wraps__memcpy_7224	medium	T3-single-api	calls memcpy; size=994; deg_in=2	pipeline
 1455229b0	dref__14abbef44__fam__0168	low	T7-family	data-ref cluster size=183	family
-145523fd0	unlabeled_skinnedtessellatedrigidmeshlets	medium			ledger
+145523fd0	mesh_type_dispatcher	observed	hand	maps a mesh id → `skinned`/`preskinned`/`meshlets`/`skinnedmeshlets`/`tessellated`/… path (in-degree 6)	hand_ledger
 145524260	dref__14abbe7c0__fam__2431	low	T7-family	data-ref cluster size=2576	family
 145524fd0	wraps__memset_2585	medium	T3-single-api	calls memset; size=886; deg_in=2	pipeline
 145525350	wraps__memcpy_7225	medium	T3-single-api	calls memcpy; size=572; deg_in=1	pipeline
@@ -125134,7 +125166,8 @@ entry	name	confidence	tier	evidence	source
 1455e84d4	thunk__unlabeled__1455e5b60	high	T2-thunk	single callee FUN_1455e5b60; size=12	pipeline
 1455e84e0	wraps__stdio_common_vsnwprintf_s	medium	T3-single-api	calls __stdio_common_vsnwprintf_s; size=98; deg_in=0	pipeline
 1455e8550	thunk__unlabeled__14003bd40_0007	high	T2-thunk	single callee FUN_14003bd40; size=69	pipeline
-1455e86a0	unlabeled_minidumpwritedump	medium			ledger
+1455e86a0	thread_pool_factory	observed	hand	general worker-thread creation: `CreateThread(…, 0x10000 /*64 KB stack*/, pool_worker_entry, …)`; crash-dump via `LoadLibraryW("dbghelp.dll")`/`rpcrt4.dll`; two semaphores	hand_ledger
+1455e8b00	pool_worker_entry	inferred	hand	the worker entry point passed to `CreateThread` by `thread_pool_factory` (likely vehicle for launching `audio_thread_main`)	hand_ledger
 1455e8d70	str__unlabeled__s	medium	T4-string	strings=1; size=861	pipeline
 1455e94c0	wraps__GetCurrentProcess	medium	T3-single-api	calls GetCurrentProcess; size=172; deg_in=1	pipeline
 1455e9770	unlabeled_s_s_dmp	medium			ledger
@@ -125470,7 +125503,7 @@ entry	name	confidence	tier	evidence	source
 145618c90	wraps__CxxThrowException_0058	medium	T3-single-api	calls _CxxThrowException; size=422; deg_in=1	pipeline
 145618e40	wraps__CxxThrowException_0059	medium	T3-single-api	calls _CxxThrowException; size=1651; deg_in=1	pipeline
 1456194c0	wraps__memset_2571	medium	T3-single-api	calls memset; size=602; deg_in=2	pipeline
-145619720	unlabeled_lockeddescription	medium			ledger
+145619720	ui_text_description_system	inferred	hand	UI text / item-weapon descriptions (large fan-out, out-degree 39)	hand_ledger
 14561ae20	unlabeled_achievements	medium			ledger
 14561b570	unlabeled_achievementupdate	medium			ledger
 14561b890	dref__1467e2038__fam__0047	low	T7-family	data-ref cluster size=85	family
@@ -125622,7 +125655,7 @@ entry	name	confidence	tier	evidence	source
 14562fa10	unlabeled_fault_injection_httpcall_perform	medium			ledger
 14562fbf0	wraps__HCHttpCallGetRequestUrl	medium	T3-single-api	calls HCHttpCallGetRequestUrl; size=12; deg_in=0	pipeline
 14562fc00	wraps__HCHttpCallResponseGetPlatformNetworkErrorMessage	medium	T3-single-api	calls HCHttpCallResponseGetPlatformNetworkErrorMessage; size=12; deg_in=0	pipeline
-14562fc10	unlabeled_httpcall_failed_due_to_network_e	medium			ledger
+14562fc10	http_client_wrapper	inferred	hand	HTTP client (`httpcall failed due to network error`)	hand_ledger
 14562fe40	wraps__HCHttpCallResponseGetStatusCode	medium	T3-single-api	calls HCHttpCallResponseGetStatusCode; size=38; deg_in=0	pipeline
 14562fe70	wraps__HCHttpCallResponseGetHeader	medium	T3-single-api	calls HCHttpCallResponseGetHeader; size=277; deg_in=0	pipeline
 1456303b0	wraps__HCHttpCallResponseGetResponseBodyBytesSize	medium	T3-single-api	calls HCHttpCallResponseGetResponseBodyBytesSize; size=12; deg_in=0	pipeline
@@ -125641,7 +125674,7 @@ entry	name	confidence	tier	evidence	source
 145631a30	wraps__CxxThrowException_0079	medium	T3-single-api	calls _CxxThrowException; size=696; deg_in=3	pipeline
 145632510	unlabeled_xboxlive_com	medium			ledger
 145632690	wraps__HCHttpCallRequestGetRetryAllowed	medium	T3-single-api	calls HCHttpCallRequestGetRetryAllowed; size=812; deg_in=2	pipeline
-1456329c0	unlabeled_note_that_this_will_only_disable	medium			ledger
+1456329c0	frame_throttle_governor	observed	hand	logs `"was throttled"`; the frame-rate governor that caps/paces when over budget	hand_ledger
 145632f60	wraps__CxxThrowException_0080	medium	T3-single-api	calls _CxxThrowException; size=171; deg_in=1	pipeline
 145633010	wraps__memcmp_0043	medium	T3-single-api	calls memcmp; size=112; deg_in=2	pipeline
 1456335b0	dref__1467e2038__fam__0071	low	T7-family	data-ref cluster size=85	family
@@ -126251,7 +126284,7 @@ entry	name	confidence	tier	evidence	source
 1456d5be0	dref__145fc6ed8,146159bc0__fam__0290	low	T7-family	data-ref cluster size=330	family
 1456d5c80	wraps__memcpy_7141	medium	T3-single-api	calls memcpy; size=113; deg_in=1	pipeline
 1456d5d00	thunk__unlabeled__144f21d00_0001	high	T2-thunk	single callee FUN_144f21d00; size=44	pipeline
-1456d5d80	ui_scripting_moviedata	medium			ledger
+1456d5d80	moviedata_reader	observed	hand	reads `moviedata "…"` (per-movie data), in-degree 4	hand_ledger
 1456d5ed0	dref__14abcc310__fam__1059	low	T7-family	data-ref cluster size=1249	family
 1456d6320	thunk__ui_scripting__1407790c0	high	T2-thunk	single callee FUN_1407790c0; size=75	pipeline
 1456d6370	wraps__strlen_0245	medium	T3-single-api	calls strlen; size=123; deg_in=1	pipeline
@@ -127517,7 +127550,7 @@ entry	name	confidence	tier	evidence	source
 14577eab0	grp__unlabeled__489aa77a5e__0819	low	T6-signature	callees-group size=960	signature
 14577f040	wraps__memcpy_7288	medium	T3-single-api	calls memcpy; size=601; deg_in=1	pipeline
 14577f2a0	wraps__memcpy_7289	medium	T3-single-api	calls memcpy; size=606; deg_in=1	pipeline
-14577f9d0	unlabeled_common_data_movievariations	medium			ledger
+14577f9d0	movievariations_selector	observed	hand	`common:/data/movievariations` — variant selection for movies	hand_ledger
 14577fad0	unlabeled_bink_script_utils	medium			ledger
 14577fb30	grp__unlabeled__307ffb8941__0001	low	T6-signature	callees-group size=3	signature
 14577fdf0	wraps__memset_2605	medium	T3-single-api	calls memset; size=759; deg_in=1	pipeline
@@ -131277,7 +131310,7 @@ entry	name	confidence	tier	evidence	source
 1458fcb70	grp__unlabeled__acc22ebbe5__0011	low	T6-signature	callees-group size=12	signature
 1458fcee0	grp__unlabeled__9e058e42d7__0001	low	T6-signature	callees-group size=6	signature
 1458fd080	dref__14abbe7c0__fam__2491	low	T7-family	data-ref cluster size=2576	family
-1458fd140	unlabeled_altitude_warning_low	medium			ledger
+1458fd140	engine_damage_fire_states	observed	hand	engine damage/fire states (`engine_1_fire`…`engine_4_fire`)	hand_ledger
 1458fd300	wraps__memcpy_7405	medium	T3-single-api	calls memcpy; size=853; deg_in=1	pipeline
 1458fd660	wraps__memcpy_7406	medium	T3-single-api	calls memcpy; size=102; deg_in=1	pipeline
 1458fd760	dref__14a922f98__fam__0139	low	T7-family	data-ref cluster size=145	family
@@ -131411,7 +131444,7 @@ entry	name	confidence	tier	evidence	source
 1459150c0	thunk__unlabeled__14180fec0_0003	high	T2-thunk	single callee FUN_14180fec0; size=54	pipeline
 145915100	grp__unlabeled__8bb8f46c81__0005	low	T6-signature	callees-group size=7	signature
 1459151a0	grp__unlabeled__74f40a017f__0001	low	T6-signature	callees-group size=3	signature
-145915250	unlabeled_ptxu_modifierrestrict	medium			ledger
+145915250	gpu_particle_physics_unit	observed	hand	GPU particle-physics unit ("ptxu": acceleration/collision/velocity)	hand_ledger
 1459155d0	grp__unlabeled__ef6742d52d__0005	low	T6-signature	callees-group size=20	signature
 145915780	unlabeled_common_data_modeltags_meta	medium			ledger
 145915820	unlabeled_common_data_modeltagmappings_met	medium			ledger
@@ -131686,7 +131719,7 @@ entry	name	confidence	tier	evidence	source
 1459385c0	thunk__unlabeled__141c54ae0	high	T2-thunk	single callee FUN_141c54ae0; size=40	pipeline
 145938620	thunk__unlabeled__1411d3080_0005	high	T2-thunk	single callee FUN_1411d3080; size=59	pipeline
 1459386b0	thunk__unlabeled__141778ed0_0017	high	T2-thunk	single callee FUN_141778ed0; size=38	pipeline
-145938750	ui_scripting_moviedef	medium			ledger
+145938750	moviedef_parser	observed	hand	parses a `moviedef "…"` block (movie definition)	hand_ledger
 145938a40	dref__14abcc310__fam__1112	low	T7-family	data-ref cluster size=1249	family
 145938c10	thunk__ui_scripting__141724520	high	T2-thunk	single callee FUN_141724520; size=56	pipeline
 145938ca0	unlabeled_zmt	medium			ledger
@@ -133840,7 +133873,7 @@ entry	name	confidence	tier	evidence	source
 145a2a770	thunk__unlabeled__14196bbf0_0039	high	T2-thunk	single callee FUN_14196bbf0; size=44	pipeline
 145a2a940	grp__unlabeled__dat8541444f9c__0001	low	T6-signature	data-group size=3	signature
 145a2a9b0	wraps__memcpy_7464	medium	T3-single-api	calls memcpy; size=158; deg_in=2	pipeline
-145a2aa50	unlabeled_enter_transport_prompt	medium			ledger
+145a2aa50	contextual_action_prompts	observed	hand	on-screen "press X to…" prompts (`enter_mount_prompt`, `enter_transport_prompt`)	hand_ledger
 145a2abd0	grp__unlabeled__73654591b1__0355	low	T6-signature	callees-group size=511	signature
 145a2ac20	grp__unlabeled__73654591b1__0356	low	T6-signature	callees-group size=511	signature
 145a2ac70	grp__unlabeled__73654591b1__0357	low	T6-signature	callees-group size=511	signature
@@ -135206,7 +135239,7 @@ entry	name	confidence	tier	evidence	source
 145aa08d0	dref__145fc6ed8__fam__2653	low	T7-family	data-ref cluster size=2733	family
 145aa0a40	thunk__unlabeled__145aa0a50	high	T2-thunk	single callee FUN_145aa0a50; size=16	pipeline
 145aa1280	grp__unlabeled__869120bde2__0009	low	T6-signature	callees-group size=12	signature
-145aa1420	unlabeled_hostilesubtype	medium			ledger
+145aa1420	ammo_management	observed	hand	ammo counts/types (`aggrsammoleft`, `vicammotype`); also spans world_streaming (hostile types)	hand_ledger
 145aa2390	unlabeled_placcid	medium			ledger
 145aa23a0	unlabeled_placcid	medium			ledger
 145aa2430	thunk__unlabeled__1403c9020_0024	high	T2-thunk	single callee FUN_1403c9020; size=5	pipeline
@@ -136361,6 +136394,8 @@ entry	name	confidence	tier	evidence	source
 145b1a260	grp__unlabeled__bb8b8ae5c1__0006	low	T6-signature	callees-group size=7	signature
 145b1a500	unlabeled_zmt	medium			ledger
 145b1a580	dref__146159c90__fam__0363	low	T7-family	data-ref cluster size=373	family
+145b1a6e0	uma_arena_paged_ctor_user2	observed	hand	second user of the same ctor, 16 KB granularity; stores its arena in `DAT_148420808` (different subsystem)	hand_ledger
+145b1a7d0	uma_arena_paged_ctor	observed	hand	sets vtable `PTR_FUN_1461883a0`; base at obj+0x20, size at obj+0x38; page-alloc init via `0x14554f680` (128 KB granularity)	hand_ledger
 145b1a910	grp__unlabeled__a66f67954a__0409	low	T6-signature	callees-group size=551	signature
 145b1adf0	dref__145fc6ed8__fam__2672	low	T7-family	data-ref cluster size=2733	family
 145b1af50	wraps__memcpy_7496	medium	T3-single-api	calls memcpy; size=89; deg_in=1	pipeline
@@ -138028,7 +138063,7 @@ entry	name	confidence	tier	evidence	source
 145bbbaf0	thunk__unlabeled__145bbbb50	high	T2-thunk	single callee FUN_145bbbb50; size=83	pipeline
 145bbbb50	unlabeled_imagemaskstore	medium			ledger
 145bbbc00	thunk__unlabeled__145bbbc60	high	T2-thunk	single callee FUN_145bbbc60; size=83	pipeline
-145bbbc60	unlabeled_networkdefstore	medium			ledger
+145bbbc60	networkdef_store	inferred	hand	network definition store (config)	hand_ledger
 145bbbd10	thunk__unlabeled__145bbbd70	high	T2-thunk	single callee FUN_145bbbd70; size=83	pipeline
 145bbbd70	unlabeled_heightmapstore	medium			ledger
 145bbbf50	grp__unlabeled__a66f67954a__0472	low	T6-signature	callees-group size=551	signature
@@ -138346,7 +138381,7 @@ entry	name	confidence	tier	evidence	source
 145bfcb00	grp__unlabeled__b9ed8124fa__0228	low	T6-signature	callees-group size=229	signature
 145bfcb60	grp__unlabeled__d9768dfd8f__0336	low	T6-signature	callees-group size=365	signature
 145bfcbe0	grp__unlabeled__a66f67954a__0475	low	T6-signature	callees-group size=551	signature
-145bfcef0	unlabeled_script_s_vol	medium			ledger
+145bfcef0	script_audio_volume_bridge	inferred	hand	script→audio volume bridge (`script_%s_vol`)	hand_ledger
 145bfd790	grp__unlabeled__54a941a0e9__0001	low	T6-signature	callees-group size=3	signature
 145bfd990	unlabeled_amb_sequenced_02u	medium			ledger
 145bfdaf0	unlabeled_general	medium			ledger
@@ -138388,7 +138423,7 @@ entry	name	confidence	tier	evidence	source
 145c0a2b0	thunk__unlabeled__145c0a300	high	T2-thunk	single callee FUN_145c0a300; size=67	pipeline
 145c0a790	grp__unlabeled__1fb1f37ad4__0000	low	T6-signature	callees-group size=3	signature
 145c0a8c0	grp__unlabeled__c2536bd594__0071	low	T6-signature	callees-group size=73	signature
-145c0af10	unlabeled_updatetimersinoldlocation	medium			ledger
+145c0af10	metadatastore_timer_updater	observed	hand	`updateTimersInOldLocation`; high-degree hub refreshing internal timers on the update tick (low confidence as an FPS lever)	hand_ledger
 145c0bb00	dref__14ab7f658__fam__0177	low	T7-family	data-ref cluster size=180	family
 145c0bc70	grp__unlabeled__12e6e1d29f__0177	low	T6-signature	callees-group size=206	signature
 145c0be00	dref__14abbf348__fam__0339	low	T7-family	data-ref cluster size=343	family
@@ -142113,7 +142148,7 @@ entry	name	confidence	tier	evidence	source
 145e13670	wraps__memcpy_7719	medium	T3-single-api	calls memcpy; size=94; deg_in=1	pipeline
 145e136d0	grp__unlabeled__0191a39ffa__0001	low	T6-signature	callees-group size=3	signature
 145e13750	unlabeled_bed_channels	medium			ledger
-145e13890	wraps__memcpy_7720	medium	T3-single-api	calls memcpy; size=94; deg_in=1	pipeline
+145e13890	module_registry_resize	observed	hand	realloc+memcpy of registry array; updates capacity `DAT_149ae9960`	hand_ledger
 145e138f0	thunk__unlabeled__140035c00	high	T2-thunk	single callee FUN_140035c00; size=24	pipeline
 145e13910	thunk__unlabeled__14007c670_0002	high	T2-thunk	single callee FUN_14007c670; size=22	pipeline
 145e13ab0	dref__145fc6ed8__fam__2709	low	T7-family	data-ref cluster size=2733	family
@@ -142698,7 +142733,7 @@ entry	name	confidence	tier	evidence	source
 145e579f0	dref__14abcc310__fam__1180	low	T7-family	data-ref cluster size=1249	family
 145e57d00	dref__14abcc310__fam__1181	low	T7-family	data-ref cluster size=1249	family
 145e57d50	dref__14abcc310__fam__1182	low	T7-family	data-ref cluster size=1249	family
-145e57da0	ui_scripting_undefined	medium			ledger
+145e57da0	frame_lifecycle_bracket	observed	hand	`enterframe`/`frameconstructed`/`exitframe`/`update`; the per-frame enter/construct/exit bracket	hand_ledger
 145e58280	thunk__ui_scripting__1411d0850	high	T2-thunk	single callee FUN_1411d0850; size=7	pipeline
 145e582f0	thunk__ui_scripting__140d3f0a0_0004	high	T2-thunk	single callee FUN_140d3f0a0; size=80	pipeline
 145e58340	grp__ui_scripting__eba0567a96__0003	low	T6-signature	callees-group size=4	signature
@@ -143104,12 +143139,12 @@ entry	name	confidence	tier	evidence	source
 145e9c440	grp__unlabeled__ee7e7ccc4c__0168	low	T6-signature	callees-group size=169	signature
 145e9c480	thunk__unlabeled__145886710	high	T2-thunk	single callee FUN_145886710; size=35	pipeline
 145e9c4b0	thunk__unlabeled__145886770	high	T2-thunk	single callee FUN_145886770; size=35	pipeline
-145e9d2a0	ui_scripting_http_adobe_com_as3_2006_builtin	medium			ledger
+145e9d2a0	video_capability_query	observed	hand	capability query (shared with audio): `hasvideoencoder`, `hasscreenplayback`, `hasembeddedvideo`, `hasstreamingvideo`; out-degree 171	hand_ledger
 145ea22c0	dref__14abcc310__fam__1185	low	T7-family	data-ref cluster size=1249	family
 145ea22f0	dref__14abcc310__fam__1186	low	T7-family	data-ref cluster size=1249	family
 145ea2340	dref__14abcc310__fam__1187	low	T7-family	data-ref cluster size=1249	family
 145ea2370	dref__14abcc310__fam__1188	low	T7-family	data-ref cluster size=1249	family
-145ea23c0	ui_scripting_http_adobe_com_as3_2006_builtin	medium			ledger
+145ea23c0	network_io_dispatch_hub	observed	hand	the socket read/write fan-out (`socket_data`, out-degree 74); also the second major AVM2 VM function bridging script + data I/O	hand_ledger
 145ea4470	wraps__strlen_0277	medium	T3-single-api	calls strlen; size=278; deg_in=1	pipeline
 145ea4590	dref__14abcc310__fam__1189	low	T7-family	data-ref cluster size=1249	family
 145ea4860	dref__14abcc310__fam__1190	low	T7-family	data-ref cluster size=1249	family
@@ -143936,3 +143971,27 @@ entry	name	confidence	tier	evidence	source
 145f40940	wraps__tan_0002	medium	T3-single-api	calls tan; size=6; deg_in=0	pipeline
 145f40950	wraps__atan_0002	medium	T3-single-api	calls atan; size=6; deg_in=0	pipeline
 145f40960	wraps__asin_0001	medium	T3-single-api	calls asin; size=6; deg_in=0	pipeline
+dat_1471be5d8	lock_uma_alloc_worker	observed	hand	critical section for `uma_arena_alloc_worker`	hand_ledger
+dat_1471bf9b0	g_heap_size_table	observed	hand	4 × 8 bytes; the XMem heap size table walked by `xmem_configure_virtual_memory`	hand_ledger
+dat_1471bfa88	lock_arena_alloc	observed	hand	critical section for `arena_alloc` (vtable `+0x00`)	hand_ledger
+dat_1471c2808	wc_streaming_arena_obj	observed	hand	the single write-combined streaming arena object (vtable `0x1461883a0`)	hand_ledger
+dat_147444b30	general_heap_arena_obj	observed	hand	the `(0,5)` general-heap arena (heap 4, protect `0x22004`, not WC); dominant arena by call-site count	hand_ledger
+dat_149ae8930	g_apu_active_stream_count	observed	hand	active-stream count, LOCK/UNLOCK-decremented in `apu_process_frame`	hand_ledger
+dat_149ae8948	g_apu_stream_ring	observed	hand	pointer array for the APU stream ring walked by `apu_process_frame`	hand_ledger
+dat_149ae8950	g_apu_stream_ring_count	observed	hand	u16 count of live APU streams (ring)	hand_ledger
+dat_149ae8960	g_apu_connection	observed	hand	APU connection handle	hand_ledger
+dat_149ae8b6a	g_apu_freelist_head	observed	hand	u16 free-list head (`0x80` = exhausted)	hand_ledger
+dat_149ae8b6c	g_apu_freelist	observed	hand	u16[128] free list	hand_ledger
+dat_149ae8c6c	g_apu_free_count	observed	hand	free-slot count	hand_ledger
+dat_149ae8c70	g_apu_queue_head_a	observed	hand	APU pending-queue head, drained unconditionally by `apu_pump_queues`	hand_ledger
+dat_149ae8c80	g_apu_queue_head_b	observed	hand	APU pending-queue head, drained only while `g_apu_free_count != 0`	hand_ledger
+dat_149ae8c84	g_apu_free_limit	observed	hand	limit compared against the free-slot count in `apu_pump_queues`	hand_ledger
+dat_149ae8c90	g_apu_state_by_stream	observed	hand	per-stream state word (stride `0xc`)	hand_ledger
+dat_149ae8c98	g_apu_slot_by_stream	observed	hand	per-stream slot index (stride `0xc`)	hand_ledger
+dat_149ae9950	g_module_registry_array	observed	hand	pointer array of module descriptors; scanned by `module_index_lookup`	hand_ledger
+dat_149ae9958	g_module_registry_count	observed	hand	u64 count of module registry entries	hand_ledger
+dat_149ae9960	g_module_registry_capacity	observed	hand	capacity of the registry array	hand_ledger
+dat_14aad45b8	g_uma_arena_table	observed	hand	the UMA arena table indexed by `uma_arena_table_get` (stride 9 qwords)	hand_ledger
+dat_14abbeecc	g_handle_slot_stride	observed	hand	stride multiplier for the handle slot table	hand_ledger
+dat_14abbeed8	g_handle_slot_table	observed	hand	u16 slot table indexed by `handle & 0x1ffff` (stride `DAT_14abbeecc`)	hand_ledger
+dat_14abbeee8	g_handle_table_base	observed	hand	base object for typed-handle resolution (+`0x330` base ptr, +`0x338` stride)	hand_ledger
