@@ -34,7 +34,10 @@ from collections import Counter, defaultdict
 HEADER_RE = re.compile(r"//\s*function:\s*(FUN_[0-9a-fA-F]+)\s*@?\s*([0-9a-fA-F]*)")
 SIZE_RE = re.compile(r"expected size\s+(\d+)")
 CALLERS_RE = re.compile(r"callers\s+(\d+)")
-FUN_REF_RE = re.compile(r"\bFUN_([0-9a-fA-F]{6,})\b")
+# See name_all.py: a leading \b never fires inside `thunk_FUN_xxx` (the `_`
+# before FUN_ is a word char), so every thunk call site was dropped from the
+# callee sets / edge list. `PTR_FUN_xxx` is an address-of (data), excluded.
+FUN_REF_RE = re.compile(r"(?<!PTR_)(?:thunk_)?FUN_([0-9a-fA-F]{6,})\b")
 DAT_REF_RE = re.compile(r"\bDAT_([0-9a-fA-F]{6,})\b")
 STR_RE = re.compile(r'"((?:[^"\\]|\\.)*)"')
 

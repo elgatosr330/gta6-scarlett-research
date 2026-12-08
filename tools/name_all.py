@@ -38,7 +38,12 @@ from multiprocessing import Pool
 # --------------------------------------------------------------------------- #
 
 HEADER_RE = re.compile(r"//\s*function\s*@\s*([0-9a-fA-F]+)\s+size=(\d+)")
-FUN_REF_RE = re.compile(r"\bFUN_([0-9a-fA-F]{6,})\b")
+# NOTE: the leading boundary must NOT be \b — in `thunk_FUN_xxx` the char
+# before FUN_ is `_` (a word char), so \b never fires and every thunk call
+# site was silently dropped from the callee sets (169,309 occurrences).
+# `PTR_FUN_xxx` is an address-of (data ref), not a call — excluded via the
+# lookbehind. `PTR_thunk_FUN_xxx` still matches (21 occurrences, negligible).
+FUN_REF_RE = re.compile(r"(?<!PTR_)(?:thunk_)?FUN_([0-9a-fA-F]{6,})\b")
 DAT_REF_RE = re.compile(r"\bDAT_([0-9a-fA-F]{6,})\b")
 STR_RE = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
 

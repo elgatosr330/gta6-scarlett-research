@@ -11,8 +11,8 @@ research findings.
 
 | file | rows | what it is |
 |---|---|---|
-| `names_consolidated.tsv` | 124,428 | `entry, name, confidence, tier, evidence, source` — the authoritative named-function list (34.2% of the corpus) |
-| `naming_problems.tsv` | 239,702 | `entry, subsystem, problem, signals` — every function the pipeline could **not** name; to be solved in one batch later |
+| `names_consolidated.tsv` | 116,833 | `entry, name, confidence, tier, evidence, source` — the authoritative named-function list (32.1% of the corpus) |
+| `naming_problems.tsv` | 247,297 | `entry, subsystem, problem, signals` — every function the pipeline could **not** name; to be solved in one batch later |
 | `import_thunks.tsv` | 587 | `entry, name, dll, api` — import addresses with no decompilation (thunks into the 68 imported DLLs) |
 
 `names_consolidated.tsv` merges three sources with precedence
@@ -21,8 +21,14 @@ research findings.
 | source | count | what it is |
 |---|---|---|
 | `ledger` | 2,767 | hand-verified names (the naming ledger) — always win |
-| `pipeline` | 67,914 | mechanical rules (thunks, import wrappers, strings, hubs) |
-| `signature` | 53,747 | structural clusters of identical call-patterns |
+| `pipeline` | 62,076 | mechanical rules (thunks, import wrappers, strings, hubs) |
+| `signature` | 51,990 | structural clusters of identical call-patterns |
+
+> **Note (2026-12-08):** the named count dropped from 124,428 to 116,833 after
+> fixing the `thunk_FUN_` callee-regex bug — see `thunk-regex-finding.md`.
+> The drop is a correctness improvement: ~7,595 functions that previously
+> looked like single-callee thunks now correctly show two callees and moved
+> to the problem log with accurate counts.
 
 ## Naming tiers (column `tier` in `names_consolidated.tsv`)
 
@@ -59,7 +65,7 @@ python3 tools/name_all.py report       --corpus "$DECOMP"
 
 ## Known limitations / problem-log themes
 
-1. **239,702 functions are unnamed** — mostly leaf functions (0–1 callees) with
+1. **247,297 functions are unnamed** — mostly leaf functions (0–1 callees) with
    no strings and no resolved imports. These are pure-computation helpers; they
    need semantic analysis (what the math does), not pattern matching. This is the
    batch to solve later.
