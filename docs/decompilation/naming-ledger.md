@@ -131,6 +131,16 @@ registration, not per-frame churn). See
 | `0x144f97130` | `arena_alloc_current` | allocates from the TLS current-arena pointer (slot `0x13a8`) | observed |
 | `0x1416cbe00` | `array_fill_init_a` | AVX2 fill of `count × elem_size` into fresh object; TLS capacity check at `+0x1450` (616 callers) | observed |
 | `0x141895e90` | `array_fill_init_b` | near-identical variant (686 B vs 682 B; 384 callers) | observed |
+| `0x141d6fdc0` | `type_set_insert` | inserts a key into the type set at `DAT_14abbeef0`; hardcodes node value `0xffffffff`; exactly 2 call sites (inserts `0x9f0123e3`, `0x4dc9332c` — neither ever looked up) | observed |
+| `0x141922710` | `type_set_init` | lazy bucket-array init (size from `FUN_1400f6200(10)`), zeroes buckets, sets flag at +0x17 | observed |
+| `0x142240da0` | `memory_system_master_init` | master init: creates the 0x28-byte type-set wrapper (`DAT_14abbeef0`), the 0x550-byte registry object (+0x20), thread priority, `%i_%i` resource groups | observed |
+| `0x142224320` | `memory_system_master_shutdown` | teardown: vtable[0] destructor on the wrapper, then `DAT_14abbeef0 = 0` | observed |
+| `0x142224350` | `type_set_wrapper_rebuild` | vtable[1] factory wrapper: destroys old +0x20 object, calls vtable[1] (`0x145c92f80` → alloc 0x550 + ctor `0x1419111f0`), stores result | observed |
+
+**Dead-code finding:** the type map at `DAT_14abbeef0` is a hash *set* whose lookup
+(`type_map_lookup`) always returns its 4th argument (every node value is `0xffffffff`).
+The 135 type-key constants passed at 1,431 call sites are vestigial — zero runtime effect.
+See [`arena-table-census.md`](subsystems/focus-analysis/arena-table-census.md) §5.
 
 ## Rendering — hubs (observed, from the focus doc)
 

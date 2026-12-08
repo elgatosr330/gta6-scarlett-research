@@ -77,23 +77,42 @@ object in a global. This is consistent with the earlier finding (`streaming-refr
 that allocation happens once at init: the per-frame traffic leonida measures is in the *contents*
 of these long-lived arrays, written by statically-opaque update code, not in allocation churn.
 
-## 5. The 38 type-key constants — open item
+## 5. The type-key constants — RESOLVED: the type map is dead code
 
-The family passes 38 distinct 32-bit constants as the hash key to `type_map_lookup`
+The family passes 135 distinct 32-bit constants as the hash key to `type_map_lookup`
 (e.g. `0xf0acc312`, `0x8586fcae`). **None resolve against the RPF9 dictionary**
-(`tools/decode_hash.py`, 1,016,449 entries) — so this is a different key space than the archive
-name hashes: either internal type IDs, or hashes of names absent from the community list, or a
-different hash function.
+(`tools/decode_hash.py`, 1,016,449 entries) except one (`0x74b31be3` = `vehicles`).
 
-Open items:
-1. Find where the type map at `DAT_14abbeef0` is **built** (writers of that global: `0x14003afa0`,
-   `0x140040610`, `0x1400bf970`, `0x14077cdc0`, `0x140962df0`, `0x140cb65c0`, `0x140cba630`,
-   `0x140da61b0`, …). The builder's input table would name the 38 type keys.
-2. Once keys are named, each family function can be mechanically named
-   `<type_key>__array_init` — a 1,009-function batch naming pass.
-3. Determine which family functions' arrays are written per frame (the refresh-volume source):
+**Resolution (2026-12-08):** the type map at `DAT_14abbeef0` is a chained hash **set**, not a
+map, and it is **semantically dead**:
+
+1. The only insert function is `0x141d6fdc0` (`type_set_insert`). It hardcodes every node's
+   value to `0xffffffff` (`puVar5[1] = 0xffffffff`). It has exactly **2 call sites**, both
+   passing `DAT_14abbeef0`: `0x145adb410` inserts `0x9f0123e3`, `0x145b56330` inserts
+   `0x4dc9332c`. Neither inserted key is ever looked up.
+2. `type_map_lookup` (`0x1450cef40`) returns `param_4` (the caller-supplied default) when the
+   key is found with value `0xffffffff`, AND when the key is not found, AND when count == 0.
+   Since every node's value is `0xffffffff`, the lookup **always returns its 4th argument**.
+3. The map wrapper object (0x28 bytes at `DAT_14abbeef0`) is created by the master init
+   `0x142240da0`; its bucket array (+8) and count (+0x10) are zeroed by the constructor
+   `0x145c8ff30` and lazily initialised by `0x141922710` (`type_set_init`) on first insert.
+   No code anywhere in the 364,127-function corpus writes the bucket array or count except
+   the insert/init pair.
+
+**Consequence:** the 135 type-key constants are vestigial — they have zero runtime effect. The
+field-5 family template's step 1 (`type_map_lookup`) is a no-op that returns a constant. The
+batch-naming idea ("name 1,009 functions by their type key") is **dead** — the keys carry no
+semantic information. Family functions must be named by other signals (data-ref clustering,
+string refs, call-graph position).
+
+This is consistent with a disabled feature: the type-set mechanism was likely a debug/telemetry
+type-registration system compiled into the retail build but never populated (only 2 keys
+inserted, never queried).
+
+Remaining open item (still useful, independent of the dead map):
+1. Determine which family functions' arrays are written per frame (the refresh-volume source):
    cross-reference the stored globals (`DAT_1478ac030`, `DAT_1492e3318`, …) against leonida's
    watched-range log.
 
 **Confidence:** §1–§3 = high (direct code reads, rigid template). §4 = high (indegree census).
-§5 = open.
+§5 = high (exhaustive corpus search: zero writers to bucket array/count outside the insert pair).
