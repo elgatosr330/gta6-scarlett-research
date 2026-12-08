@@ -80,11 +80,16 @@ def _scan_one(path):
 
     callees = set(FUN_REF_RE.findall(text))
     callees.discard(stem)  # the file's own definition line is not a callee
-    n_data = len(set(DAT_REF_RE.findall(text)))
+    datas = set(DAT_REF_RE.findall(text))
+    n_data = len(datas)
 
     callees_s = "|".join(sorted(callees)) if len(callees) <= 2 else ""
+    # full callee signature for structural clustering (cap at 24 to bound size)
+    sig = "|".join(sorted(callees)) if 0 < len(callees) <= 24 else ""
+    # data-reference signature (cap at 24)
+    dat_sig = "|".join(sorted(datas)) if 0 < len(datas) <= 24 else ""
     return (stem, size, "|".join(sorted(apis)), "|".join(sorted(strings)),
-            len(callees), n_data, callees_s)
+            len(callees), n_data, callees_s, sig, dat_sig)
 
 
 def cmd_scan(args):
@@ -111,9 +116,11 @@ def cmd_scan(args):
                 if rec is None:
                     n_bad += 1
                     continue
-                stem, size, apis, strings, n_callees, n_data, callees_s = rec
+                (stem, size, apis, strings, n_callees, n_data,
+                 callees_s, sig, dat_sig) = rec
                 out.write(f"{stem}\t{size}\t{apis}\t{strings}\t"
-                          f"{n_callees}\t{n_data}\t{callees_s}\n")
+                          f"{n_callees}\t{n_data}\t{callees_s}\t{sig}\t"
+                          f"{dat_sig}\n")
                 n_ok += 1
                 if n_ok % 50000 == 0:
                     print(f"  {n_ok} scanned", flush=True)
@@ -339,6 +346,150 @@ def cmd_name(args):
 
 
 # --------------------------------------------------------------------------- #
+# signatures stage — structural clustering by identical call-pattern
+# --------------------------------------------------------------------------- #
+
+def cmd_signatures(args):
+    import hashlib
+    corpus = args.corpus
+    scan_path = os.path.join(corpus, "_scan.tsv")
+    if not os.path.exists(scan_path):
+        sys.exit(f"missing {scan_path} — run the scan stage first")
+
+    subs = load_subsystems(args.subsystems)
+    existing = set()
+    for np in ("_names.tsv", "_names_all.tsv"):
+        pth = os.path.join(corpus, np)
+        if os.path.exists(pth):
+            with open(pth, "r", encoding="utf-8") as fh:
+                next(fh, None)
+                for line in fh:
+                    p = line.split("\t")
+                    if len(p) >= 2 and p[1]:
+                        existing.add(p[0].lower())
+
+    # key -> list of entries
+    groups = defaultdict(list)
+    n_scanned = 0
+    with open(scan_path, "r", encoding="utf-8") as fh:
+        for line in fh:
+            p = line.rstrip("\n").split("\t")
+            if len(p) < 8:
+                continue
+            n_scanned += 1
+            entry = p[0].lower()
+            if entry in existing:
+                continue
+            apis = [a for a in p[2].split("|") if a]
+            sig = p[7]
+            dat_sig = p[8] if len(p) > 8 else ""
+            n_callees = int(p[4])
+            if len(apis) >= 2:
+                key = ("api", tuple(sorted(apis)))
+            elif sig and n_callees >= 2:
+                key = ("callees", sig)
+            elif dat_sig:
+                key = ("data", dat_sig)
+            else:
+                continue
+            groups[key].append(entry)
+
+    out_rows = []
+    grp_idx = Counter()
+    for key, members in groups.items():
+        if len(members) < args.min_group:
+            continue
+        kind = key[0]
+        payload = key[1]
+        if kind == "api":
+            frag = "+".join(sanitize(a) for a in payload[:4])
+        else:
+            frag = hashlib.sha1(payload.encode()).hexdigest()[:10]
+        if kind == "data":
+            frag = "dat" + frag
+        sub = subs.get(members[0], "unlabeled")
+        base = f"grp__{sub}__{frag}"
+        gid = grp_idx[base]
+        grp_idx[base] += 1
+        base = base if gid == 0 else f"{base}b{gid}"
+        for i, m in enumerate(sorted(members)):
+            out_rows.append((m, f"{base}__{i:04d}", "low", "T6-signature",
+                             f"{kind}-group size={len(members)}"))
+
+    sig_path = os.path.join(corpus, "_names_signature.tsv")
+    with open(sig_path, "w", encoding="utf-8") as fh:
+        fh.write("entry\tname\tconfidence\ttier\tevidence\n")
+        for row in sorted(out_rows):
+            fh.write("\t".join(row) + "\n")
+
+    n_groups = sum(1 for v in groups.values() if len(v) >= args.min_group)
+    print(f"scanned {n_scanned}; signature groups (>={args.min_group}): "
+          f"{n_groups}; functions named: {len(out_rows)} -> {sig_path}",
+          flush=True)
+
+
+# --------------------------------------------------------------------------- #
+# consolidate stage — merge all name sources into one authoritative view
+# --------------------------------------------------------------------------- #
+
+def cmd_consolidate(args):
+    corpus = args.corpus
+    # precedence: hand ledger > pipeline tiers > signature clusters
+    sources = [("_names.tsv", "ledger"),
+               ("_names_all.tsv", "pipeline"),
+               ("_names_signature.tsv", "signature")]
+    best = {}  # entry -> (name, confidence, tier, evidence, src)
+    rank = {"ledger": 0, "pipeline": 1, "signature": 2}
+    for fn, src in sources:
+        pth = os.path.join(corpus, fn)
+        if not os.path.exists(pth):
+            continue
+        with open(pth, "r", encoding="utf-8") as fh:
+            next(fh, None)
+            for line in fh:
+                p = line.rstrip("\n").split("\t")
+                if len(p) < 2 or not p[1]:
+                    continue
+                e = p[0].lower()
+                conf = p[2] if len(p) > 2 else ""
+                tier = p[3] if len(p) > 3 else ""
+                ev = p[4] if len(p) > 4 else ""
+                if e not in best or rank[src] < rank[best[e][4]]:
+                    best[e] = (p[1], conf, tier, ev, src)
+
+    # every function in the corpus
+    all_entries = set()
+    scan_path = os.path.join(corpus, "_scan.tsv")
+    if os.path.exists(scan_path):
+        with open(scan_path, "r", encoding="utf-8") as fh:
+            for line in fh:
+                all_entries.add(line.split("\t", 1)[0].lower())
+    # also include ledger-only entries not in scan
+    all_entries |= set(best.keys())
+
+    cons_path = os.path.join(corpus, "names_consolidated.tsv")
+    with open(cons_path, "w", encoding="utf-8") as fh:
+        fh.write("entry\tname\tconfidence\ttier\tevidence\tsource\n")
+        for e in sorted(best):
+            name, conf, tier, ev, src = best[e]
+            fh.write(f"{e}\t{name}\t{conf}\t{tier}\t{ev}\t{src}\n")
+
+    unnamed = all_entries - set(best.keys())
+    prob_path = os.path.join(corpus, "naming_problems.tsv")
+    subs = load_subsystems(args.subsystems)
+    with open(prob_path, "w", encoding="utf-8") as fh:
+        fh.write("entry\tsubsystem\tproblem\tsignals\n")
+        for e in sorted(unnamed):
+            fh.write(f"{e}\t{subs.get(e, 'unlabeled')}\tunnamed\t\n")
+
+    print(f"consolidated named: {len(best)} -> {cons_path}", flush=True)
+    print(f"unnamed (problem log): {len(unnamed)} -> {prob_path}", flush=True)
+    by_src = Counter(v[4] for v in best.values())
+    for s, n in by_src.most_common():
+        print(f"  source {s}: {n}", flush=True)
+
+
+# --------------------------------------------------------------------------- #
 # report stage
 # --------------------------------------------------------------------------- #
 
@@ -392,6 +543,17 @@ def main():
     p.add_argument("--thunk-max", type=int, default=96)
     p.add_argument("--problems-out", default=None)
     p.set_defaults(func=cmd_name)
+
+    p = sub.add_parser("signatures")
+    p.add_argument("--corpus", required=True)
+    p.add_argument("--subsystems", default=None)
+    p.add_argument("--min-group", type=int, default=3)
+    p.set_defaults(func=cmd_signatures)
+
+    p = sub.add_parser("consolidate")
+    p.add_argument("--corpus", required=True)
+    p.add_argument("--subsystems", default=None)
+    p.set_defaults(func=cmd_consolidate)
 
     p = sub.add_parser("report")
     p.add_argument("--corpus", required=True)

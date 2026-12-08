@@ -11,11 +11,20 @@ research findings.
 
 | file | rows | what it is |
 |---|---|---|
-| `names_all.tsv` | 67,914 | `entry, name, confidence, tier, evidence` — every mechanically-named function |
-| `naming_problems.tsv` | 293,449 | `entry, subsystem, problem, signals` — functions the pipeline could not name; to be solved in one batch later |
+| `names_consolidated.tsv` | 124,428 | `entry, name, confidence, tier, evidence, source` — the authoritative named-function list (34.2% of the corpus) |
+| `naming_problems.tsv` | 239,702 | `entry, subsystem, problem, signals` — every function the pipeline could **not** name; to be solved in one batch later |
 | `import_thunks.tsv` | 587 | `entry, name, dll, api` — import addresses with no decompilation (thunks into the 68 imported DLLs) |
 
-## Naming tiers (in `names_all.tsv`, column `tier`)
+`names_consolidated.tsv` merges three sources with precedence
+**ledger > pipeline > signature**:
+
+| source | count | what it is |
+|---|---|---|
+| `ledger` | 2,767 | hand-verified names (the naming ledger) — always win |
+| `pipeline` | 67,914 | mechanical rules (thunks, import wrappers, strings, hubs) |
+| `signature` | 53,747 | structural clusters of identical call-patterns |
+
+## Naming tiers (column `tier` in `names_consolidated.tsv`)
 
 | tier | confidence | rule |
 |---|---|---|
@@ -23,28 +32,39 @@ research findings.
 | `T3-single-api` | medium | calls exactly one resolved import API → `wraps__<api>` |
 | `T4-string` | medium | string-anchored → `str__<subsystem>__<fragment>` |
 | `T5-hub` | low | in-degree ≥ 200 → `hub__<subsystem>__<addr>` |
+| `T6-signature` | low | identical call-pattern group (≥3 members) → `grp__<subsystem>__<hash>__<i>` |
+
+The `T6-signature` tier groups functions by an identical **API set** (when a
+function calls ≥2 resolved imports) or an identical **callee set** / **data-ref
+set** (when it calls ≤24 functions or touches ≤24 globals). Members of one group
+are very likely the same logical function (per-TU copies, template
+instantiations, or wrappers over one helper). The group hash in the name lets a
+contributor find every sibling at once.
 
 Subsystem labels come from the call-graph community clustering in
 `_subsystems.json` (networking, rendering, memory_xmem, audio, ui_scripting,
-animation). They are *coarse* — a community label says "this function lives in
-the same call-graph cluster as 50k others", not "this function does X".
+animation). They are *coarse* — a label says "this function lives in the same
+call-graph cluster as tens of thousands of others", not "this function does X".
 
 ## Reproducing
 
 ```
-python3 tools/name_all.py scan  --corpus "$DECOMP" --imports "$DECOMP/../import_table.txt" --jobs 14
-python3 tools/name_all.py name  --corpus "$DECOMP" --imports "$DECOMP/../import_table.txt" \
+python3 tools/name_all.py scan         --corpus "$DECOMP" --imports "$DECOMP/../import_table.txt" --jobs 14
+python3 tools/name_all.py name         --corpus "$DECOMP" --imports "$DECOMP/../import_table.txt" \
         --edges "$DECOMP/_edges.tsv" --subsystems "$DECOMP/_subsystems.json" --hub-deg 200
-python3 tools/name_all.py report --corpus "$DECOMP"
+python3 tools/name_all.py signatures   --corpus "$DECOMP" --subsystems "$DECOMP/_subsystems.json" --min-group 3
+python3 tools/name_all.py consolidate  --corpus "$DECOMP" --subsystems "$DECOMP/_subsystems.json"
+python3 tools/name_all.py report       --corpus "$DECOMP"
 ```
 
 ## Known limitations / problem-log themes
 
-1. **293k functions are unnamed** — they have ≥2 callees and no strings/APIs.
-   These need structural analysis (call-pattern signatures), not string matching.
+1. **239,702 functions are unnamed** — mostly leaf functions (0–1 callees) with
+   no strings and no resolved imports. These are pure-computation helpers; they
+   need semantic analysis (what the math does), not pattern matching. This is the
+   batch to solve later.
 2. **Subsystem labels are community-level**, so `thunk__networking__...` only
    means "in the networking cluster".
 3. **`wraps__memcpy` (7.7k)** — most are inlined CRT wrappers; the real
-   distinction (which subsystem calls them) is in the problem log's signals.
-4. Hand-verified names in `_names.tsv` (the 129-symbol naming ledger) always
-   win over pipeline names; the pipeline skips any address already named there.
+   distinction (which subsystem calls them) is recoverable from the call graph.
+4. Hand-verified names in the ledger always win over pipeline names.
