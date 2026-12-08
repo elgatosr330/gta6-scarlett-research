@@ -78,3 +78,38 @@ table has exactly 10 direct accessors (a small, hot, nameable family).
   shape matching. They remain in the problem log as `unlabeled`.
 - The two giant communities in `_subsystems.json` (51,687 + 50,130) remain a
   detection artifact.
+## Session 12 — top unlabeled buckets labeled (2026-12-08)
+
+Sampled the largest unlabeled shape buckets; all confirmed homogeneous within
+each bucket. Added 15 pattern labels (47 total in `shape-bucket-labels.tsv`),
+relabelling **13,670** problem rows:
+
+| bucket | members | pattern label | shape |
+|---|---|---|---|
+| `7a1965491cf9` | 2,295 | `gen_cond_call_wrapper2` | `f(); if (p2) g(p1,C); return p1;` |
+| `1aead3414628` | 741 | `gen_state_compare_outparam` | out-param fetch, compare to `*p2`, fallback call |
+| `758ab2ebeba5` | 424 | `gen_state_compare_outparam_earlyret` | same idiom, early-return form |
+| `188e6ab6db8e` | 330 | `gen_ctor_release_init` | vtable set + conditional free + field zero |
+| `5da06a24e549` | 301 | `gen_alloc_init_param` | alloc(size), init(ptr,p1), return ptr |
+| `b1b0dc7fcb01` | 211 | `gen_field_setter8_const` | `*(byte*)(p+off)=C` |
+| `2e2b24fa357d` | 166 | `gen_cond_call_wrapper1` | `f(); if (p2) g(p1); return p1;` |
+| `ed442b258fd3` | 159 | `gen_flag_set_byte` | `*(byte*)(p+off) \|= C` |
+| `d7a2b47bb134` | 121 | `gen_field_setter8` | `*(byte*)(p+off)=p2` |
+| `74fd0456e804` | 104 | `gen_call_result_forward` | `v=f(); g(v);` |
+| `b22f3087afb8` | 93 | `gen_vtable_init_vcall` | vtable set + virtual call |
+| `913f2f89dab4` | 82 | `gen_flag_clear_byte` | `*(byte*)(p+off) &= 0xfe` |
+| `06a3bab6a60a` | 67 | `gen_const_return` | `return C;` |
+| `cef6d323c819` | 51 | `gen_field_load_guarded32` | null-guarded 32-bit field load |
+| `8db6c55041c4` | 50 | `gen_call_guarded_field_arg` | call, guard, call with field arg |
+
+### The headline find: `xmem_free` (0x140003ab0)
+
+While sampling `7a1965491cf9` / `188e6ab6db8e` (both call `thunk_FUN_140003ab0`),
+identified that function as the game's **global free/release** — the single hottest
+function in the binary (**31,513 callers**). It is *not* an import thunk despite the
+`thunk_` prefix. Full free-path analysis in `naming-ledger.md` § "Memory — XMem free
+path". Key: the arena vtable slot 25 (+0xC8) is the "owns this pointer?" query that
+drives the whole free path; it was previously unnamed.
+
+This also explains the `gen_cond_call_wrapper2` shape: those 2,295 functions are
+"conditional free wrappers" — `init(); if (flag) xmem_free(ptr, C); return ptr;`.

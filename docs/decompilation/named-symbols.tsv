@@ -178,3 +178,8 @@ DAT_14aad45b8	g_uma_arena_table	global	Globals (data symbols)	the UMA arena tabl
 0x145efdf40	dirty_tracker_globals_reset	fn	Memory — dirty-page tracker	zeroes the block, sets defaults (DAT_14abce1e4=1000)	observed	naming-ledger.md
 0x1401c2850	dirty_bitmap_flush_a	fn	Memory — dirty-page tracker	iterates per-object dirty bitmap, processes entries (inferred from 2 samples)	inferred	naming-ledger.md
 0x1401c3050	dirty_bitmap_flush_b	fn	Memory — dirty-page tracker	iterates per-object dirty bitmap, processes entries (inferred from 2 samples)	inferred	naming-ledger.md
+0x140003ab0	xmem_free	fn	Memory — XMem free path (observed)	global free/release entry; 31513 callers; finds owning arena via vtable+0xC8 "owns?" query, frees via vtable+0x10; aborts (swi 3) if no arena claims the pointer	observed	naming-ledger.md
+0x140093420	xmem_arena_free_vcall	fn	Memory — XMem free path (observed)	dispatches arena vtable slot 2 (+0x10) = the arena's free-pointer virtual method	observed	naming-ledger.md
+0x1455aa450	xmem_arena_list_init	fn	Memory — XMem free path (observed)	lazy-init of the global arena intrusive-list head at DAT_1471bf920 (circular list, sentinel -1)	observed	naming-ledger.md
+0x14005a140	xmem_arena_list_begin	fn	Memory — XMem free path (observed)	iterator init for the arena linked-list walk (TLS-gated)	observed	naming-ledger.md
+0x14005a120	xmem_arena_list_advance	fn	Memory — XMem free path (observed)	iterator cleanup/advance for the arena list walk	observed	naming-ledger.md

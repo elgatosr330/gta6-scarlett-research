@@ -100,6 +100,43 @@ The WC streaming arena (`&DAT_1471c2808`) uses vtable `0x1461883a0`. See
 | `0x141d14170` | `uma_general_heap_ctor` | heap-table entries 4/5 class; ~0x12xx-byte state object, constant `1000` at +0x127c → general heap | observed |
 | `0x14221a4e0` | `uma_arena_atexit` | `atexit` handler for the free-list chain | observed |
 
+### Memory — XMem free path (observed, 2026-12-08)
+
+The single hottest function in the binary: `xmem_free` (`0x140003ab0`) is the global
+free/release entry, called from **31,513** files. It is *not* an import thunk despite the
+`thunk_` prefix Ghidra shows at call sites. Given a pointer it finds the owning arena and
+frees it; if no arena claims the pointer it aborts (`swi 3` / `__fastfail`). This is the
+hard assertion that fires on a double-free or an orphan pointer.
+
+Free path, in order:
+1. `xmem_free` (`0x140003ab0`) — entry. Reads the TLS-cached arena-table head (slot `0x13a8`,
+   backed by `DAT_14aad45b0`), calls the table's vtable slot **25** (offset `0xC8`) = the
+   "owns this pointer?" query. If the table claims it, frees via `xmem_arena_free_vcall`.
+2. If the pointer lies **outside** both static ranges `[DAT_149e1dac0, +DAT_149e1dac8)` and
+   `[DAT_149e1dad0, +DAT_149e1dac8)`, it walks the global arena intrusive list
+   (`xmem_arena_list_begin` → advance → each arena's vtable slot 25), freeing on first claim.
+3. `xmem_arena_free_vcall` (`0x140093420`) — dispatches arena vtable slot **2** (offset `0x10`),
+   the arena's free-pointer virtual method.
+4. `xmem_arena_list_init` (`0x1455aa450`) — lazy-init of the global arena list head
+   `DAT_1471bf920` (circular intrusive list, sentinel `-1`).
+
+| address | name | purpose (one line) | conf |
+|---|---|---|---|
+| `0x140003ab0` | `xmem_free` | global free/release entry; 31,513 callers; owns?-query via vtable+0xC8, free via vtable+0x10; aborts on orphan pointer | observed |
+| `0x140093420` | `xmem_arena_free_vcall` | dispatches arena vtable slot 2 (+0x10) = free-pointer virtual | observed |
+| `0x1455aa450` | `xmem_arena_list_init` | lazy-init of global arena list head `DAT_1471bf920` | observed |
+| `0x14005a140` | `xmem_arena_list_begin` | iterator init for the arena list walk (TLS-gated) | observed |
+| `0x14005a120` | `xmem_arena_list_advance` | iterator cleanup/advance for the arena list walk | observed |
+| `DAT_1471bf920` | `g_xmem_arena_list_head` | global arena intrusive-list head (circular, sentinel -1) | observed |
+| `DAT_149e1dac0` | `g_xmem_static_range_a` | static memory range A (base) checked by `xmem_free` | observed |
+| `DAT_149e1dac8` | `g_xmem_static_range_size` | size of the static ranges checked by `xmem_free` | observed |
+| `DAT_149e1dad0` | `g_xmem_static_range_b` | static memory range B (base) checked by `xmem_free` | observed |
+
+**Arena vtable layout (partial, from the free path + alloc path):** slot 0 (+0x00) = alloc
+(`arena_alloc`), slot 2 (+0x10) = free (`xmem_arena_free_vcall` dispatch), slot 6 (+0x30) =
+state guard (`arena_state_guard`), slot 25 (+0xC8) = owns?-query. The owns?-query slot is the
+key to the whole free path and was previously unnamed.
+
 ### Memory — general heap / streaming-refresh consumers (observed, from streaming-refresh-consumers.md)
 
 The `(0,5)` **general heap** (`&DAT_147444b30`, protect `0x22004`, *not* WC) is the dominant arena by a wide
