@@ -127,8 +127,17 @@ address	name	kind	subsystem	purpose	confidence	source
 0x144e529a0	tls_ctx_release	fn	Generated code families — TLS context guard (data-ref clustering, 2026-12-08)	clears TLS+`0x10e0`; runs destructor via `thunk_FUN_144e52a00`	observed	naming-ledger.md
 0x144e52b80	module_index_lookup	fn	Generated code families — TLS context guard (data-ref clustering, 2026-12-08)	linear scan of module registry (array `DAT_149ae9950`, count `DAT_149ae9958`); matches field +`0xc0`; -1 if absent	observed	naming-ledger.md
 0x144fca320	handle_resolve_typed	fn	Generated code families — TLS context guard (data-ref clustering, 2026-12-08)	typed-handle resolver: tag bits `0x3e0000==0x60000`, slot `& 0x1ffff`, u16 slot table → `base + slot*stride + 0x1068 + tag*8`	observed	naming-ledger.md
+0x141d1b800	module_registry_register	fn	Generated code families — TLS context guard (data-ref clustering, 2026-12-08)	idempotent register(module_id); allocates 0xd8 descriptor; links into two lists; id at +`0xc0`; grows array	observed	naming-ledger.md
+0x145e13890	module_registry_resize	fn	Generated code families — TLS context guard (data-ref clustering, 2026-12-08)	realloc+memcpy of registry array; updates capacity `DAT_149ae9960`	observed	naming-ledger.md
+0x144dcbc10	module_registry_get	fn	Generated code families — TLS context guard (data-ref clustering, 2026-12-08)	returns `descriptor + *(u32*)(desc+0xc8)*0x28` — the module's ring base	observed	naming-ledger.md
+0x1403e1500	module_ring_push	fn	Generated code families — TLS context guard (data-ref clustering, 2026-12-08)	pushes a 0x28-byte entry onto the module's ring; bumps +`0xc8` count and +`0xcc` counter	observed	naming-ledger.md
+0x141d0b7a0	module_registry_shutdown	fn	Generated code families — TLS context guard (data-ref clustering, 2026-12-08)	zeroes registry array pointer + count	observed	naming-ledger.md
+0x1443a53a0	module_registry_iterate_a	fn	Generated code families — TLS context guard (data-ref clustering, 2026-12-08)	walks registry array; TLS on-demand init	observed	naming-ledger.md
+0x1443a6b40	module_registry_iterate_b	fn	Generated code families — TLS context guard (data-ref clustering, 2026-12-08)	walks registry array	observed	naming-ledger.md
+0x1443afc30	module_registry_iterate_c	fn	Generated code families — TLS context guard (data-ref clustering, 2026-12-08)	walks registry array	observed	naming-ledger.md
 DAT_149ae9950	g_module_registry_array	global	Globals (data symbols)	pointer array of module descriptors; scanned by `module_index_lookup`	observed	naming-ledger.md
 DAT_149ae9958	g_module_registry_count	global	Globals (data symbols)	u64 count of module registry entries	observed	naming-ledger.md
+DAT_149ae9960	g_module_registry_capacity	global	Globals (data symbols)	capacity of the registry array	observed	naming-ledger.md
 DAT_14abbeed8	g_handle_slot_table	global	Globals (data symbols)	u16 slot table indexed by `handle & 0x1ffff` (stride `DAT_14abbeecc`)	observed	naming-ledger.md
 DAT_14abbeecc	g_handle_slot_stride	global	Globals (data symbols)	stride multiplier for the handle slot table	observed	naming-ledger.md
 DAT_14abbeee8	g_handle_table_base	global	Globals (data symbols)	base object for typed-handle resolution (+`0x330` base ptr, +`0x338` stride)	observed	naming-ledger.md

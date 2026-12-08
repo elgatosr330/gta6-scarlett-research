@@ -93,10 +93,50 @@ The scalable naming path is:
 3. emit `<family>_<nnn>` names for cluster members, keyed by the global they
    reference — the global's own name (once known) becomes the family name.
 
+### F1 addendum — the module registry is fully mapped (2026-12-08)
+
+The registry (`DAT_149ae9950` array, `DAT_149ae9958` count, `DAT_149ae9960`
+capacity) is a growable pointer array of 0xd8-byte module descriptors:
+
+| address | proposed name | role | conf |
+|---|---|---|---|
+| `0x141d1b800` | `module_registry_register` | idempotent register(module_id): dedups via `module_index_lookup`; allocates 0xd8 descriptor; links it into two lists; stores id at +`0xc0`; grows array; appends | observed |
+| `0x145e13890` | `module_registry_resize` | realloc + memcpy of the registry array; updates capacity `DAT_149ae9960` | observed |
+| `0x144dcbc10` | `module_registry_get` | `descriptor + *(u32*)(desc+0xc8) * 0x28` — returns the module's ring base | observed |
+| `0x1403e1500` | `module_ring_push` | pushes a 0x28-byte entry onto the module's ring; bumps count at +`0xc8` and a second counter at +`0xcc` | observed |
+| `0x141d0b7a0` | `module_registry_shutdown` | zeroes array pointer + count | observed |
+| `0x1443a53a0` / `0x1443a6b40` / `0x1443afc30` | `module_registry_iterate_a/b/c` | walk the registry array (TLS on-demand init in variant a) | observed |
+
+Descriptor layout (0xd8 bytes): list nodes at +`0x00`/`+0x28`/`+0x50`/`+0x88`,
+module id (u32) at +`0xc0`, ring-entry count at +`0xc8`, second counter at
++`0xcc`. The ring entries are 0x28 bytes — **the same stride as the APU pending
+queue** (`apu_submit_pending_queue` walks stride 0x28), i.e. a shared job-entry
+structure reused across subsystems.
+
+Registration call sites (only 4 — the registry is closed):
+
+| caller | module id | ring size hint | note |
+|---|---|---|---|
+| `0x1459c2710` (+thunk `0x1459c2700`) | `0xc0520aea` | `0x48000` (288 KB) | stores registry index at TLS+`0x10dc` |
+| `0x145a9fc40` | `0xf0a244ef` | `0x18000` (96 KB) | stores index at `DAT_14aa31c48` |
+| `0x145ccabb0` | dynamic (read from `DAT_149f13f20`+`0x1128`) | `0x10000` (64 KB) | stores index at param+`0x112c` |
+
+The module ids are opaque 32-bit values — **not** RPF9 joaat hashes (verified:
+`decode_hash.py` against the 1,016,449-entry dictionary returns unknown for
+both). They are internal build-assigned ids; the registry is the only
+name<->id authority and it lives in memory at runtime.
+
+This also explains F1's structure: `DAT_149f13f20` is the current-module
+context structure whose +`0x1128` field holds the module id; the 234 generated
+wrappers each read it and pass it to `tls_ctx_acquire`.
+
 ## Open items
 
-- The module registry at `DAT_149ae9950` (F1) is the highest-leverage single
-  data structure: its entries name every F1 wrapper. Find its initializer.
+- ~~The module registry at `DAT_149ae9950` (F1) is the highest-leverage single
+  data structure: its entries name every F1 wrapper. Find its initializer.~~
+  **Done** — see F1 addendum above. The registry is closed (4 registration
+  sites); module ids are opaque, so F1 wrappers can only be named by their
+  ring/queue role, not by a decoded module name.
 - F2 descriptor globals: confirm the `{base, stride}` layout by reading the
   initializer of one (e.g. `DAT_14a945390`).
 - The 52 zero-named clusters total only 4,756 functions; the *partially* named
