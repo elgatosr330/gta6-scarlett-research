@@ -21,6 +21,7 @@ Usage:
 
 import argparse
 import json
+import math
 import os
 import pickle
 import re
@@ -244,17 +245,37 @@ def score_subsystems(rec):
     return scores
 
 
-def _label_from_blob(strings, apis):
-    """Score subsystems from an aggregated blob of strings + api names."""
-    parts = [s.lower() for s in strings]
-    for v in apis.values():
-        parts.extend(x.lower() for x in v)
-    blob = " ".join(parts)
-    scores = {}
-    for sub, kws in SUBSYSTEM_KEYWORDS.items():
-        sc = sum(len(kw) for kw in kws if kw in blob)
-        if sc > 0:
-            scores[sub] = sc
+# Minimum support for community labeling: a keyword only counts toward a
+# subsystem's score if it appears in at least this many DISTINCT functions of
+# the community. Without this floor a single generic substring ("response" in 2
+# of 54,506 functions) labels the whole community — observed in the wild: both
+# giant Louvain communities were labeled "networking" on exactly that basis.
+MIN_SUPPORT_ABS = 3
+MIN_SUPPORT_FRAC = 0.01
+
+
+def _label_community(idx, members):
+    """Label a community via per-function document frequency + min support.
+
+    Returns (label, score). A subsystem wins only if its keyword signal appears
+    in >= max(MIN_SUPPORT_ABS, ceil(MIN_SUPPORT_FRAC * len(members))) distinct
+    functions. Communities where no subsystem reaches support become "unlabeled"
+    — the honest result for the address-spanning mixed communities Louvain
+    produces on this small-world call graph (infrastructure hubs — TLS getters,
+    allocator wrappers, no-op stubs, spinlocks — bridge every subsystem).
+    """
+    S = len(members)
+    min_support = max(MIN_SUPPORT_ABS, math.ceil(MIN_SUPPORT_FRAC * S))
+    df = Counter()
+    for h in members:
+        r = idx.get(h, {})
+        blob = " ".join(s.lower() for s in r.get("strings", []))
+        for v in r.get("apis", {}).values():
+            blob += " " + " ".join(x.lower() for x in v)
+        for sub, kws in SUBSYSTEM_KEYWORDS.items():
+            if any(kw in blob for kw in kws):
+                df[sub] += 1
+    scores = {sub: n for sub, n in df.items() if n >= min_support}
     if not scores:
         return "unlabeled", 0
     best = max(scores, key=scores.get)
@@ -323,16 +344,10 @@ def cluster(corpus, call_graph_path=None):
     label_counts = Counter()
     for cid, members in enumerate(comms):
         mset = set(members)
-        # aggregate string + api signal across the community for a label
-        all_strings, all_apis = [], defaultdict(set)
         total_bytes = 0
         for h in mset:
-            r = idx.get(h, {})
-            all_strings.extend(r.get("strings", []))
-            for k, v in r.get("apis", {}).items():
-                all_apis[k].update(v)
-            total_bytes += r.get("size", 0)
-        label, sc = _label_from_blob(all_strings, dict(all_apis))
+            total_bytes += idx.get(h, {}).get("size", 0)
+        label, sc = _label_community(idx, mset)
         # top hubs by degree within the community
         deg = {h: G.degree(h) for h in mset}
         top_hubs = sorted(mset, key=lambda h: (deg[h], int(h, 16)), reverse=True)[:25]

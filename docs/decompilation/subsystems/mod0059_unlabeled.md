@@ -1,6 +1,6 @@
 # Module mod0059 — unlabeled
 
-- functions: **46**
+- functions: **48**
 - total bytes (decompiled size): **0**
 
 ## Top hubs (by call-graph degree)
@@ -10,6 +10,7 @@
 | 0x142a579d0 | 0 | 9 | — |
 | 0x142a58300 | 0 | 2 | — |
 | 0x142a57f90 | 0 | 3 | — |
+| 0x142a579b0 | 0 | 3 | — |
 | 0x1458b4270 | 0 | 2 | — |
 | 0x142a583b0 | 0 | 1 | — |
 | 0x142a58350 | 0 | 1 | — |
@@ -31,6 +32,5 @@
 | 0x142a57c70 | 0 | 1 | — |
 | 0x142a57c40 | 0 | 0 | — |
 | 0x142a57b70 | 0 | 2 | — |
-| 0x142a57af0 | 0 | 1 | — |
 
 > Inferred from call-graph community + string literals. Confidence varies; verify against disassembly before relying on a name.

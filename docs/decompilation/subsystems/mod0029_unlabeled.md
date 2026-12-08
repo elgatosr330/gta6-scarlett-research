@@ -1,42 +1,43 @@
 # Module mod0029 — unlabeled
 
-- functions: **1382**
+- functions: **1105**
 - total bytes (decompiled size): **0**
 
 ## Top hubs (by call-graph degree)
 
 | entry | size | deg_in | inferred name |
 |---|---|---|---|
-| 0x140164010 | 0 | 213 | — |
-| 0x1416aca60 | 0 | 152 | — |
-| 0x140cb9ac0 | 0 | 147 | — |
-| 0x140005d90 | 0 | 48 | — |
-| 0x145d39d40 | 0 | 1 | — |
-| 0x1402298c0 | 0 | 41 | — |
-| 0x1436588d0 | 0 | 40 | — |
-| 0x144dab470 | 0 | 30 | — |
-| 0x1416ac720 | 0 | 28 | — |
-| 0x1459e5a20 | 0 | 1 | — |
-| 0x14003a110 | 0 | 27 | — |
-| 0x1419509e0 | 0 | 25 | — |
-| 0x142eedbf0 | 0 | 1 | — |
-| 0x141a4ab30 | 0 | 24 | — |
-| 0x1417874e0 | 0 | 19 | — |
-| 0x14580e990 | 0 | 2 | — |
-| 0x142f71390 | 0 | 0 | — |
-| 0x141a415c0 | 0 | 18 | — |
-| 0x1457b52e0 | 0 | 17 | — |
-| 0x141c18e90 | 0 | 3 | — |
-| 0x145b1f130 | 0 | 2 | — |
-| 0x14552f950 | 0 | 1 | — |
-| 0x144ee3be0 | 0 | 13 | — |
-| 0x144c04ac0 | 0 | 0 | — |
-| 0x140ba2080 | 0 | 1 | — |
+| 0x141440760 | 0 | 919 | — |
+| 0x141ad1b30 | 0 | 0 | unlabeled_shocking_events |
+| 0x141902860 | 0 | 0 | — |
+| 0x144fc30b0 | 0 | 69 | — |
+| 0x145c64eb0 | 0 | 0 | — |
+| 0x1409f2bb0 | 0 | 48 | — |
+| 0x140420340 | 0 | 41 | — |
+| 0x144b04f10 | 0 | 0 | — |
+| 0x145e69340 | 0 | 0 | — |
+| 0x145bbded0 | 0 | 0 | — |
+| 0x145c3ea60 | 0 | 0 | — |
+| 0x145c14230 | 0 | 0 | — |
+| 0x145bbb1b0 | 0 | 0 | — |
+| 0x145b8cd10 | 0 | 0 | — |
+| 0x140e1f6b0 | 0 | 19 | — |
+| 0x140833d90 | 0 | 7 | — |
+| 0x1419082c0 | 0 | 3 | — |
+| 0x145be6440 | 0 | 0 | — |
+| 0x145872cb0 | 0 | 1 | — |
+| 0x143a581e0 | 0 | 2 | — |
+| 0x140ef8f90 | 0 | 1 | — |
+| 0x1404b1f10 | 0 | 10 | — |
+| 0x1451cc600 | 0 | 5 | — |
+| 0x144f98320 | 0 | 2 | — |
+| 0x143a57e20 | 0 | 1 | — |
 
 ## Notable string-anchored functions
 
 | entry | inferred name | size |
 |---|---|---|
-| 0x1427efe60 | unlabeled_zmt | 0 |
+| 0x141ad1b30 | unlabeled_shocking_events | 0 |
+| 0x145a689c0 | unlabeled_general_tasks | 0 |
 
 > Inferred from call-graph community + string literals. Confidence varies; verify against disassembly before relying on a name.

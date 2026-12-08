@@ -1,42 +1,42 @@
 # Module mod0036 — unlabeled
 
-- functions: **824**
+- functions: **394**
 - total bytes (decompiled size): **0**
 
 ## Top hubs (by call-graph degree)
 
 | entry | size | deg_in | inferred name |
 |---|---|---|---|
-| 0x145ae4ea0 | 0 | 1 | — |
-| 0x141d33bd0 | 0 | 1 | — |
-| 0x145ae45a0 | 0 | 1 | — |
-| 0x145ae3ca0 | 0 | 1 | — |
-| 0x145ae25a0 | 0 | 1 | — |
-| 0x145ae1de0 | 0 | 1 | — |
-| 0x145ae1620 | 0 | 1 | — |
-| 0x145ae0e60 | 0 | 1 | — |
-| 0x145adfd70 | 0 | 1 | — |
-| 0x145335670 | 0 | 92 | — |
-| 0x145adeb70 | 0 | 1 | — |
-| 0x145ade510 | 0 | 1 | — |
-| 0x145addeb0 | 0 | 1 | — |
-| 0x145add850 | 0 | 1 | — |
-| 0x145adcc10 | 0 | 1 | — |
-| 0x145adc5c0 | 0 | 1 | — |
-| 0x140155f70 | 0 | 2 | — |
-| 0x142c004f0 | 0 | 1 | — |
-| 0x140065eb0 | 0 | 34 | — |
-| 0x142bfae80 | 0 | 1 | — |
-| 0x1401508a0 | 0 | 2 | — |
-| 0x1400fce80 | 0 | 31 | — |
-| 0x141ae4430 | 0 | 1 | — |
-| 0x142c0f1c0 | 0 | 1 | — |
-| 0x145becc90 | 0 | 3 | — |
+| 0x144dc9cb0 | 0 | 161 | — |
+| 0x140503a40 | 0 | 2 | unlabeled_1_2 |
+| 0x1400fefa0 | 0 | 1 | — |
+| 0x145071380 | 0 | 13 | — |
+| 0x1401ae240 | 0 | 1 | — |
+| 0x1401ad920 | 0 | 1 | — |
+| 0x145071950 | 0 | 9 | — |
+| 0x144fa5620 | 0 | 1 | — |
+| 0x1436dc630 | 0 | 4 | — |
+| 0x145074090 | 0 | 11 | — |
+| 0x1452e1b20 | 0 | 9 | — |
+| 0x144f9fd70 | 0 | 0 | — |
+| 0x1401adba0 | 0 | 1 | — |
+| 0x1452e0840 | 0 | 1 | — |
+| 0x14055d790 | 0 | 2 | — |
+| 0x1401ad270 | 0 | 0 | — |
+| 0x1452e1d60 | 0 | 1 | — |
+| 0x1452e14a0 | 0 | 1 | — |
+| 0x1452e0c20 | 0 | 1 | — |
+| 0x144f9a2a0 | 0 | 7 | — |
+| 0x1417a5910 | 0 | 1 | — |
+| 0x1452e18e0 | 0 | 3 | — |
+| 0x145073d60 | 0 | 3 | — |
+| 0x1436dcd80 | 0 | 1 | — |
+| 0x1412e9b30 | 0 | 7 | — |
 
 ## Notable string-anchored functions
 
 | entry | inferred name | size |
 |---|---|---|
-| 0x145b25410 | unlabeled_zmt | 0 |
+| 0x140503a40 | unlabeled_1_2 | 0 |
 
 > Inferred from call-graph community + string literals. Confidence varies; verify against disassembly before relying on a name.

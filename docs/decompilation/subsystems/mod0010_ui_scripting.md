@@ -1,6 +1,6 @@
-# Module mod0011 — ui_scripting
+# Module mod0010 — ui_scripting
 
-- functions: **9416**
+- functions: **9337**
 - total bytes (decompiled size): **0**
 
 ## Top hubs (by call-graph degree)
@@ -37,7 +37,6 @@
 
 | entry | inferred name | size |
 |---|---|---|
-| 0x140015a90 | ui_scripting_stream_error | 0 |
 | 0x1402bd790 | ui_scripting_down | 0 |
 | 0x1402bf8d0 | ui_scripting_flash_display_loaderinfo | 0 |
 | 0x14041e9e0 | ui_scripting_hal_beginframe | 0 |
@@ -59,7 +58,6 @@
 | 0x140eae900 | ui_scripting_setchildindex | 0 |
 | 0x140eaeae0 | ui_scripting_getchildindex | 0 |
 | 0x140eb38b0 | ui_scripting_instance_0 | 0 |
-| 0x140eefdf0 | ui_scripting_insufficient_memory | 0 |
 | 0x1410337e0 | ui_scripting_hal_pushmask_beginsubmit | 0 |
 | 0x141126550 | ui_scripting_function_function | 0 |
 | 0x1411db610 | ui_scripting_flash_display_loaderinfo | 0 |
@@ -77,5 +75,7 @@
 | 0x141723e20 | ui_scripting_flash_display_loaderinfo | 0 |
 | 0x1417fdf30 | ui_scripting_warning_externalinterface_call_h | 0 |
 | 0x14189e390 | ui_scripting_will_be_generated_from | 0 |
+| 0x14189e980 | ui_scripting_movie_resource_0_1_ref_found_req | 0 |
+| 0x1418a0fb0 | ui_scripting_bold_italic_device | 0 |
 
 > Inferred from call-graph community + string literals. Confidence varies; verify against disassembly before relying on a name.
