@@ -414,11 +414,22 @@ check ahead of the min-size gate).
 | `14a9b33c0` | 51 | id-compare predicates (`14012b690`, `14012b850`); needs more samples |
 | `14ab3cd80` | 50 | thunk cluster |
 
-### New lead: the assert/error reporter family (callee-based, not data-ref)
+### RESOLVED (dead end): the assert/error reporter family hashes
 
-`FUN_1457d1ec0` has **980 callers**, `FUN_1402675a0` has **671**. Call sites
-pass hash constants (e.g. `0xb30917a2`, `0xc210bf52`) and what look like line
-numbers (`0x47a`). If those hashes are joaat hashes of source strings, the
-RPF9 dictionary (`gta6_dict.txt`, 1,016,449 entries) may reverse them —
-turning 1,651 assert sites into named source-level assertions. NOT started;
-next candidate after the pending clusters.
+`FUN_1457d1ec0` (1,429 raw call sites) and `FUN_1402675a0` (1,394) pass hash
+constants as the 4th argument. Extracted **588 distinct hashes** from the
+1,074 four-arg call sites (`docs/decompilation/naming/assert_hashes.tsv`).
+Cross-referenced against the RPF9 dictionary (1,016,449 entries): **0/588
+reverse** — the assert hashes are NOT joaat hashes of resource names.
+
+Structure observed (inferred, medium confidence):
+- 494 hashes appear in exactly 1 caller file → consistent with hash = source-level
+  assert expression/message string (one per unique message).
+- The few multi-file hashes (top: `0x5bd70b18` in 70 files but only 3 distinct
+  line numbers) are header macros/inline functions inlined into many TUs.
+- The 3rd argument behaves like a source line number (values 0x5f–0xd9d).
+
+Conclusion: unrecoverable without the game's source tree. The hashes are pure
+immediates with no other corpus references. Logged and moved on per the
+"log it and move on" directive. The assert_hashes.tsv file is kept as evidence
+of the census (caller addresses + hashes), not as a naming source.
