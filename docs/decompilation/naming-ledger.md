@@ -385,3 +385,40 @@ Globals: `DAT_14abce178` (tracked-region base), `DAT_14abce1e8` (16 MB region ba
 | `DAT_14aad45b8` | `g_uma_arena_table` | the UMA arena table indexed by `uma_arena_table_get` (stride 9 qwords) | observed |
 | `DAT_147c331c8` | `g_handle_state_table` | base ptr to a byte-array 2-bit-state table indexed by handle `& 0x1ffff`; 10-accessor family | observed |
 | `DAT_147c331d8` | `g_handle_state_table_b` | companion byte table cleared alongside `g_handle_state_table` by `handle_state_clear_pair` | observed |
+
+## Session 10 batch — data-ref cluster families (2026-12-08)
+
+Seven new curated family labels applied via `family-labels.tsv` (mechanism:
+hand-verified semantic names override pipeline placeholders; curated labels now
+apply at ANY cluster size after the `name_all.py` fix that moved the curated
+check ahead of the min-size gate).
+
+| signature (data refs) | family label | members | confidence | evidence |
+|---|---|---|---|---|
+| `1479f76f8` | `spinlock_guarded_call` | 57 | high | same enter/leave guard-pair pattern as the 6,580-member family, different lock object; verified `141b764c0`, `1428d0e40` |
+| `14a02ceb0` | `handle_table_resolve` | 49 | high | `(handle & 0x1ffff) * stride + base` idiom over a second handle table; verified `1409eb450` |
+| `14a02ceb8` | `handle_table_broadcast` | 52 | high | iterate registered subsystem descriptors, validity-mask check, vtable dispatch `+0xf0`; verified `1406cd230` |
+| `14abb6900` | `slot_or_default_accessor` | 53 | high | tiny accessor `param[idx*8]` with the DAT global as empty/default object; verified `1401035a0` |
+| `14a94b7a8` | `descriptor_table_scan` | 55 | medium | SIMD byte-compare scan, count at `DAT+0x148`, base at `DAT+0x150`, stride `0x1710`; verified `140c18350`, `141b36c20` |
+| `14a9e8ad0` | `ring_buffer_accessor` | 42 unnamed | medium | index-from-pointer + LOCK() count loop over one ring global; verified `140a2b250`, `1403f7a80` |
+| `149975a48` | `ring_queue_state_check` | 51 | medium | guard + counter-compare before queue dispatch; verified `142830220`, `141d5d5f0` |
+
+### Pending clusters (heterogeneous — need more sampling before labeling)
+
+| signature | size | observation |
+|---|---|---|
+| `146dd5b58` | 53 | MIXED: some members use the global as an intrusive-list anchor (`14059bf40`, `140e78b30`), others as an assert/error context (`141478bc0` calls `FUN_1457d1ec0(&DAT,1,0x47a,0xb30917a2)`). Do not label until split. |
+| `149dc62c0` | 58 | MIXED: two members call `FUN_142c4f920(DAT, key, 0xda8f5f53, obj)` (hash-registry lookup) but only 21 functions corpus-wide call that callee, so the rest use the global differently. |
+| `14a02d000` | 57 | state-guard predicates (`1400546e0`, `1404b17e0`); needs 2-3 more samples |
+| `14abb6910` | 60 | MIXED: default-fallback accessor (`1400b1f50`) + SIMD table search (`1400b1e90`) |
+| `14a9b33c0` | 51 | id-compare predicates (`14012b690`, `14012b850`); needs more samples |
+| `14ab3cd80` | 50 | thunk cluster |
+
+### New lead: the assert/error reporter family (callee-based, not data-ref)
+
+`FUN_1457d1ec0` has **980 callers**, `FUN_1402675a0` has **671**. Call sites
+pass hash constants (e.g. `0xb30917a2`, `0xc210bf52`) and what look like line
+numbers (`0x47a`). If those hashes are joaat hashes of source strings, the
+RPF9 dictionary (`gta6_dict.txt`, 1,016,449 entries) may reverse them —
+turning 1,651 assert sites into named source-level assertions. NOT started;
+next candidate after the pending clusters.

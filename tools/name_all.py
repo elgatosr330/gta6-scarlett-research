@@ -526,7 +526,10 @@ def cmd_families(args):
     n_named_by = 0
     n_curated = 0
     for sig, members in sig_funcs.items():
-        if len(members) < args.min_size:
+        # Curated (hand-verified) labels apply at ANY cluster size; the
+        # min-size threshold only gates automatic placeholder naming.
+        curated_pre = fam_labels.get(",".join(sig))
+        if len(members) < args.min_size and not curated_pre:
             continue
         n_clusters += 1
         members_sorted = sorted(members)

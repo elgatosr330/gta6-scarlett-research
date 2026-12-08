@@ -24,3 +24,10 @@
 14abb6918	handle_state_check	medium	2,548 members; sampled members call into the handle-state accessor region (0x144e23xxx/0x144e24xxx); medium confidence
 14abcc310	global_iface_vtable_call	medium	1,399 members; sampled member 0x140180fe0 dispatches (**(code**)(*DAT + 0x60))(DAT, arg) through a global interface pointer; medium confidence
 14a955030,14a9550b0	obj_ctor_init	medium	58 members; sampled members are object initializers (set vtable PTR_FUN_*, zero/seed fields, LOCK-guarded init); medium confidence
+1479f76f8	spinlock_guarded_call	high	57 members; same spinlock_enter(0x140004b40)/leave(0x144d9dab0) guard-pair pattern as the 14aad44e0 family, different lock object; verified 141b764c0 + 1428d0e40
+14a02ceb0	handle_table_resolve	high	49 members; (handle & 0x1ffff) * stride-table + base idiom over a second handle table; verified 1409eb450
+14a02ceb8	handle_table_broadcast	high	52 members; iterate registered subsystem descriptors, validity-mask check then vtable dispatch (vtable+0xf0); verified 1406cd230
+14abb6900	slot_or_default_accessor	high	53 members; tiny accessor: param[idx*8] with the DAT global as empty/default object fallback; verified 1401035a0
+14a94b7a8	descriptor_table_scan	medium	55 members; SIMD byte-compare scan of a descriptor table (count at DAT+0x148, base at DAT+0x150, stride 0x1710); verified 140c18350 + 141b36c20
+14a9e8ad0	ring_buffer_accessor	medium	59 members; access over a single ring-buffer global (index-from-pointer + LOCK() count loop); verified 140a2b250 + 1403f7a80
+149975a48	ring_queue_state_check	medium	51 members; guard+counter-compare before queue dispatch; verified 142830220 + 141d5d5f0
