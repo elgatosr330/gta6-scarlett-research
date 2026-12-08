@@ -353,3 +353,60 @@ input DLSS is being handed wrongly. If they stay, the upscaler is finally
 eliminated by measurement and the cause is structural inside larp -- the
 wave64 exchange path, or a mis-fed buffer (heapfeed's ~5,200 copies a frame),
 being the leading candidates.
+
+## DLSS eliminated by measurement (not recollection)
+
+Cold start, verified from the log before the observation was taken:
+
+    settings.ini: 21 of 103 options set: upscaler=off, ...
+    'feature made' (the line DLSS logs when its feature is created): 0
+    no FidelityFX upscaler context created
+
+**The artifact was unchanged.** The user's original report that it predated
+DLSS is confirmed.
+
+Note the first attempt at this test was invalid: `LARP_UPSCALER=""` reads as
+*unset*, so run.sh fell back to its default and DLSS stayed on
+(`the title made its FidelityFX context upscaler="DLSS"`). The documented
+values are `default, off, dlss, fsr, dittosr` - it must be `off`. Caught by
+checking the log before looking at the screen, which is the only reason that
+run did not become a second false elimination.
+
+## The whole title-side surface is now eliminated
+
+Every one of these by a controlled test with the configuration verified
+applied:
+
+| candidate | how it was ruled out |
+| --- | --- |
+| DLSS / upscaling | `upscaler=off`, verified; artifact unchanged |
+| view-heap null slots | write-past-the-end diagnostic fired zero times |
+| resource / timing pressure | artifact in a 139-draw cutscene at a locked 60 fps |
+| all 87 shader replacements | `LARP_SHADER_REPLACE=0`; artifact unchanged |
+| the shadow ray-tracing programs | dropped outright; artifact unchanged |
+| `wave_local`'s local-waves shortcut | `LARP_NO_LOCAL_WAVES=1`; artifact unchanged |
+| the title's lighting and shadow settings | 20 keys at minimum, verified; artifact unchanged |
+
+The artifact is therefore **structural inside larp**, not a feature of the
+title that can be switched off and not anything in the replacement set.
+
+## What is left
+
+1. **The wave64 -> two-wave32 split itself.** `LARP_NO_LOCAL_WAVES` only
+   stopped the *skipping* of the exchange; both tested paths still split a
+   console wave64 across two host waves of 32. An 8 x 4 pixel block is 32
+   lanes. Testing this needs a form that does not split at all, which the
+   host cannot run natively - so it needs a different instrument, such as
+   forcing `widen` or comparing a program's output against the console's.
+2. **A mis-fed buffer.** `heapfeed` copies ~5,200 ranges a frame into one
+   card buffer, "at once, on the caller's thread", with the submission then
+   waiting on them. A wrongly placed copy puts garbage in a region, which
+   would read as bright rectangles over surfaces. The once-fired null UAV
+   (`format=39 raw=true width=182452224 count=0`) belongs to this family.
+3. **Descriptor or table handling** (`tablefill`: 5,358 transient tables and
+   52,462 entries a frame).
+
+The block geometry has never been measured precisely. A lossless screenshot
+at native resolution would discriminate: 8 x 4 points at wave lanes, 8 x 8
+at tiles, and an irregular size at a buffer being fed wrong. That is the
+cheapest next step and needs no game run.
