@@ -53,6 +53,16 @@ about the artifact.
 | 8 | wave-lane geometry | 32 lanes = 8x4 px would be rigidly quantised | **not quantised** |
 | 9 | tile / cluster geometry | tiled lighting or tile classification aligns to 8 or 16 px | **no alignment** |
 
+Note on (2): the diagnostic that fired zero times counts **device writes**
+past the end, not **shader reads** that get clamped - the replacement HLSL
+headers show shaders clamping view indices to "null slot 999999", a separate
+mechanism that carries no diagnostic. The elimination still holds, for two
+better reasons: the title never wrote a descriptor past 606,782, so it has
+none to index there; and `fill_null` (`descriptor/host.rs:595`) writes genuine
+null descriptors into every slot, so a clamped read returns **zero** - which
+darkens. The artifact is brighter than its surroundings, so a null read is the
+wrong shape of fault entirely.
+
 Note on (5): a program whose shader fails to translate has its **draws
 dropped**, which leaves the target's prior contents rather than disabling the
 feature. That weakens (5) on its own - but (7) disabled the same features
