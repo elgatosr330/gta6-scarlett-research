@@ -313,6 +313,25 @@ See [`naming/generated-families-finding.md`](naming/generated-families-finding.m
 | `0x1443a6b40` | `module_registry_iterate_b` | walks registry array | observed |
 | `0x1443afc30` | `module_registry_iterate_c` | walks registry array | observed |
 
+## Handle-state table family — `DAT_147c331c8` (data-ref census, 2026-12-08)
+
+See [`subsystems/focus-analysis/handle-state-table.md`](subsystems/focus-analysis/handle-state-table.md) for the full write-up.
+A byte-array state table indexed by a 17-bit handle (`& 0x1ffff`, sentinel `0x1ffff`); low 2 bits = state.
+Complete family = exactly 10 accessors (census of the single shared base pointer).
+
+| address | name | purpose (one line) | conf |
+|---|---|---|---|
+| `0x144da28f0` | `handle_state_test_eq2` | `(t & 3) == 2`; the hot validity test (1,604 callers) | observed |
+| `0x140605a00` | `handle_state_test_eq2` *(dup)* | byte-identical twin, 4 callers | observed |
+| `0x144e238f0` | `handle_state_get_bit1` | `(t & 2) >> 1`; hot bit-1 read (1,502 callers) | observed |
+| `0x140fdfc60` | `handle_state_get_bit1` *(dup)* | byte-identical twin, 4 callers | observed |
+| `0x143855c40` | `handle_state_get_bit1_guarded` | bit-1 read with a caller-specific early-out (`arg3==8 && arg2==2 → 0`) | observed |
+| `0x142db3b00` | `handle_state_set_bit0` | `t = (t & 0xFE) \| (arg & 1)` | observed |
+| `0x1456f0cd0` | `handle_state_set_bit1` | `t = (arg * 2) \| (t & 0xFD)` | observed |
+| `0x14094d4f0` | `handle_state_clear_pair` | zeroes the primary **and** companion table at handle `h` | observed |
+| `0x142d756f0` | `handle_table_destroy` | frees the table, clears `DAT_147c331c0/c4/c8` | observed |
+| `0x142db2cc0` | `handle_table_construct` | 17,250 B unrolled initializer | observed |
+
 ## Globals (data symbols)
 
 | symbol | name | note | conf |
@@ -341,3 +360,5 @@ See [`naming/generated-families-finding.md`](naming/generated-families-finding.m
 | `DAT_149ae8930` | `g_apu_active_stream_count` | active-stream count, LOCK/UNLOCK-decremented in `apu_process_frame` | observed |
 | `DAT_147444b30` | `general_heap_arena_obj` | the `(0,5)` general-heap arena (heap 4, protect `0x22004`, not WC); dominant arena by call-site count | observed |
 | `DAT_14aad45b8` | `g_uma_arena_table` | the UMA arena table indexed by `uma_arena_table_get` (stride 9 qwords) | observed |
+| `DAT_147c331c8` | `g_handle_state_table` | base ptr to a byte-array 2-bit-state table indexed by handle `& 0x1ffff`; 10-accessor family | observed |
+| `DAT_147c331d8` | `g_handle_state_table_b` | companion byte table cleared alongside `g_handle_state_table` by `handle_state_clear_pair` | observed |

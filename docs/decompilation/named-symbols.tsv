@@ -159,3 +159,13 @@ DAT_149ae8948	g_apu_stream_ring	global	Globals (data symbols)	pointer array for 
 DAT_149ae8930	g_apu_active_stream_count	global	Globals (data symbols)	active-stream count, LOCK/UNLOCK-decremented in `apu_process_frame`	observed	naming-ledger.md
 DAT_147444b30	general_heap_arena_obj	global	Globals (data symbols)	the `(0,5)` general-heap arena (heap 4, protect `0x22004`, not WC); dominant arena by call-site count	observed	naming-ledger.md
 DAT_14aad45b8	g_uma_arena_table	global	Globals (data symbols)	the UMA arena table indexed by `uma_arena_table_get` (stride 9 qwords)	observed	naming-ledger.md
+0x144da28f0	handle_state_test_eq2	fn	Handle lifecycle state machine	(t & 3) == 2; the hot validity test (1,604 callers)	observed	handle-state-table.md
+0x140605a00	handle_state_test_eq2	fn	Handle lifecycle state machine	byte-identical twin of 0x144da28f0 (4 callers)	observed	handle-state-table.md
+0x144e238f0	handle_state_get_bit1	fn	Handle lifecycle state machine	(t & 2) >> 1; hot bit-1 read (1,502 callers)	observed	handle-state-table.md
+0x140fdfc60	handle_state_get_bit1	fn	Handle lifecycle state machine	byte-identical twin of 0x144e238f0 (4 callers)	observed	handle-state-table.md
+0x143855c40	handle_state_get_bit1_guarded	fn	Handle lifecycle state machine	bit-1 read with caller-specific early-out (arg3==8 && arg2==2 -> 0)	observed	handle-state-table.md
+0x142db3b00	handle_state_set_bit0	fn	Handle lifecycle state machine	t = (t & 0xFE) | (arg & 1)	observed	handle-state-table.md
+0x1456f0cd0	handle_state_set_bit1	fn	Handle lifecycle state machine	t = (arg * 2) | (t & 0xFD)	observed	handle-state-table.md
+0x14094d4f0	handle_state_clear_pair	fn	Handle lifecycle state machine	zeroes primary and companion table at handle h	observed	handle-state-table.md
+0x142d756f0	handle_table_destroy	fn	Handle lifecycle state machine	frees the table, clears DAT_147c331c0/c4/c8	observed	handle-state-table.md
+0x142db2cc0	handle_table_construct	fn	Handle lifecycle state machine	17,250 B fully-unrolled initializer	observed	handle-state-table.md

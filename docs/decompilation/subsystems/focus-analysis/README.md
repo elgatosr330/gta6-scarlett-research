@@ -45,6 +45,7 @@ per the DMCA guardrail that derived indexes stay local; only these distilled doc
 - [wc-heap-consumers.md](wc-heap-consumers.md) — the single WC heap, chased forward to its arena ctor and consumers.
 - [paged-arena-vtable.md](paged-arena-vtable.md) — resolves the paged/WC-arena vtable `0x1461883a0`: slot `+0x30` is a cheap `int3` state-guard (not an allocator), slot `+0x00` is the real alloc; unblocks slot-targeted patching and confirms the arena path is not the per-frame cost.
 - [streaming-refresh-consumers.md](streaming-refresh-consumers.md) — the `(0,5)` general-heap allocation chain; proves it is one-shot init, not per-frame churn.
+- [handle-state-table.md](handle-state-table.md) — the complete 10-accessor family of the per-handle 2-bit state table `DAT_147c331c8` (object-lifecycle tracking); named by data-ref census.
 - [audio-thread.md](audio-thread.md) / [wasapi-mixer.md](wasapi-mixer.md) — the APU pump thread and the WASAPI mixer pacing question.
 - [rendering.md](rendering.md) — 146 registered render features + meshlet / tiled-lighting / RT / culling hubs.
 - [audio.md](audio.md)
