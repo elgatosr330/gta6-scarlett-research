@@ -33,6 +33,7 @@ against a copy you already have.
 | VRAM budget tuning for discrete GPU (the PCIe bottleneck fix) | **Key optimization**: keep textures in 16 GB VRAM instead of streaming over PCIe | [docs/research/vram-tuning.md](docs/research/vram-tuning.md), [tools/launch_tuned.sh](tools/launch_tuned.sh) |
 | Run pipeline: game boots and presents on Linux (Wine 11 + vkd3d-proton 3.1 + **DXVK 3.2 dxgi fix**), 60 fps title scene | Verified; Windows path documented | [docs/run/linux-windows-run-pipeline.md](docs/run/linux-windows-run-pipeline.md) |
 | First in-binary UMA patches: 5× pool-bit drops + 1× transfer NOP (verified `expect` bytes, applied to test copy) | **Applied and running at 60 fps** (title scene verified) | [patches/all-combined.json](patches/all-combined.json), [tools/apply_patches.py](tools/apply_patches.py) |
+| Full decompile of the title binary + organized picture: **364,127 functions, 100% of `.text`** (Ghidra 12.1.4); all 13 subsystems mapped, ~116 hub functions named | Done; runtime-agnostic (describes the game, not the runtime) — entry point + naming ledger + per-subsystem deep dives | [docs/decompilation/README.md](docs/decompilation/README.md), [docs/decompilation/naming-ledger.md](docs/decompilation/naming-ledger.md) |
 
 ## Repository layout
 
@@ -41,6 +42,7 @@ docs/findings.md                  full RE findings report (the main document)
 docs/formats/                     RPF9 crypto spec, name-hash spec, TTPF spec
 docs/shaders/                     RDNA2→DXIL lifter design
 docs/research/                    PC port landscape, UMA patch plan, XMem call-site inventory
+docs/decompilation/               full title-binary decompile: organized picture, naming ledger, 13-subsystem map + deep dives
 docs/run/                         Linux/Windows run pipeline (incl. the DXVK dxgi swapchain fix)
 patches/                          declarative byte-patch sets (JSON) for UMA→discrete-GPU optimization
 tools/rpf9_decrypt.py             selector-9 header decrypter + catalog parser (no keys shipped)
