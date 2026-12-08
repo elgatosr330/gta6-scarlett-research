@@ -145,3 +145,49 @@ quality keys. They remain worth testing - **from a cold start, one per
 launch**, which is far more expensive than this session assumed.
 
 Restore point: `settings.ini.bak-tuning` is the all-default original.
+
+---
+
+# Valid measurement (cold start, settings verified applied, identical views)
+
+Replaces everything retracted above. The settings were confirmed read:
+
+    settings.ini: 20 of 103 options set: ...object_detail_distance=0.5,
+    small_cull_threshold=2...
+
+and the player confirmed the before/after views were **identical**.
+
+| same view | all default | 20 settings applied |
+| --- | --- | --- |
+| draws/frame | 10,672 | 9,125 (**-14.5%**) |
+| frame time | 80.9 ms | 77.3 ms (-4.4%) |
+| fps | 12.4 | 12.9 (**+4%**) |
+
+The applied set was `object_detail_distance=0.5`, `small_cull_threshold=2`
+plus eighteen lighting/shadow keys at minimum.
+
+## What it means: draws are not the cost
+
+**Cutting draws by 14.5% bought 4% more frames.** Twenty quality settings at
+minimum - GI, lighting, volumetrics, reflections, all four RT shadow
+categories - moved 12.4 fps to 12.9.
+
+This independently confirms the submission-latency diagnosis reached from
+`framewaits` (fence signal-to-value up to 71.96 ms, the card idle ~80% of the
+frame, 3.5 ExecuteCommandLists for thousands of draws). Two unrelated
+measurements now agree: the frame is spent waiting, not drawing.
+
+## Consequence for tuning
+
+**The title's graphics settings cannot fix the frame rate.** Further
+draw-cutting keys (`grass_lod`, `imposter_quality`, `object_detail_distance
+= 0.25`, the `texture_distance_*` family) would buy single-digit percentages
+at real visual cost and are not worth pursuing for performance.
+
+They remain useful for *VRAM* (`texture_detail`, documented as taking ~3/4
+off the nearest textures' card memory, against 91-97% occupancy), which is a
+different problem.
+
+Gains must come from larp's submission path - fewer round-trips per frame, or
+heapfeed's ~5,200 per-frame copies moved off the caller's thread - not from
+configuration.
