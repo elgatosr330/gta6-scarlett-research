@@ -1,0 +1,130 @@
+address	name	kind	subsystem	purpose	confidence	source
+0x144f20990	apu_submit_pending_queue	fn	Audio — APU / XAudio pump (observed, from the labeling brief)	walks pending work (stride `0x28`); calls the gate per item; on 0 **breaks** and `memmove`s the remainder to the front	observed	naming-ledger.md
+0x144f20a60	apu_slot_acquire	fn	Audio — APU / XAudio pump (observed, from the labeling brief)	the gate; 128-slot pool; returns 0 when the free list is exhausted (`head == 0x80`)	observed	naming-ledger.md
+0x144f20ad0	apu_enqueue_process	fn	Audio — APU / XAudio pump (observed, from the labeling brief)	enqueues `kind=3` PROCESS, `frame_count=0x3c0` (960 = 20 ms @ 48 kHz)	observed	naming-ledger.md
+0x144e64eb0	apu_slot_release	fn	Audio — APU / XAudio pump (observed, from the labeling brief)	pushes the slot back, sets slot = -1	observed	naming-ledger.md
+0x144eaa820	apu_drain_results_a	fn	Audio — APU / XAudio pump (observed, from the labeling brief)	`XApuGetResultCount` + `XApuDequeueResult`; releases slots on RESET(`kind=5`,`state==2`) or DEACTIVATE(`kind=2`) — head of a 3-fn cluster (`…820/830/840`)	observed	naming-ledger.md
+0x144eaa830	apu_drain_results_b	fn	Audio — APU / XAudio pump (observed, from the labeling brief)	drain-results cluster (cont.)	observed	naming-ledger.md
+0x144eaa840	apu_drain_results_c	fn	Audio — APU / XAudio pump (observed, from the labeling brief)	drain-results cluster (cont.)	observed	naming-ledger.md
+0x144eaa940	apu_set_stream_state	fn	Audio — APU / XAudio pump (observed, from the labeling brief)	writes the per-stream state word	observed	naming-ledger.md
+0x144eaa970	apu_on_deactivate_result	fn	Audio — APU / XAudio pump (observed, from the labeling brief)	release path for DEACTIVATE	observed	naming-ledger.md
+0x140048390	apu_enqueue_reset	fn	Audio — APU / XAudio pump (observed, from the labeling brief)	`kind=5`, then `apu_set_stream_state(stream, 2)`	observed	naming-ledger.md
+0x144f20900	apu_enqueue_deactivate	fn	Audio — APU / XAudio pump (observed, from the labeling brief)	`kind=2`, then `apu_set_stream_state(stream, 3)`	observed	naming-ledger.md
+0x1443aee50	apu_connect	fn	Audio — APU / XAudio pump (observed, from the labeling brief)	`XApuConnect`	observed	naming-ledger.md
+0x141e95040	audio_thread_main	fn	Audio — dedicated thread chain & system tick (observed, from audio-thread.md)	the dedicated audio-thread loop; self-paced via QPC + Sleep, with a pure CPU spin-wait mode (`param+0x3dd84==1`) that burns CPU to hit cadence	observed	naming-ledger.md
+0x1443ae230	audio_tick_sleep_wrapper	fn	Audio — dedicated thread chain & system tick (observed, from audio-thread.md)	direct-thread path: one-shot setup then `Sleep(interval)` (interval `DAT_149ae9988`=2) → `audio_system_tick`; cancellation-checked	observed	naming-ledger.md
+0x14537f810	audio_tick_job_worker	fn	Audio — dedicated thread chain & system tick (observed, from audio-thread.md)	scheduled-job path: seq-gated (`owner+0x78`), runs the tick, decrements refcount and `SetEvent(owner+0x88)` on last ref (sentinel `0x80000001`)	observed	naming-ledger.md
+0x1406d8da0	audio_system_tick	fn	Audio — dedicated thread chain & system tick (observed, from audio-thread.md)	per-frame audio-system update over the large audio object; stride-`0x820` sub-objects, stride-`0x600` streams, drains APU results, then calls `apu_process_frame`	observed	naming-ledger.md
+0x144f20630	apu_process_frame	fn	Audio — dedicated thread chain & system tick (observed, from audio-thread.md)	per-frame APU pump: pumps queues, walks the stream ring (count `DAT_149ae8950`, array `DAT_149ae8948`), state transitions, AVX2 ring compaction (`vpmaskmovq`)	observed	naming-ledger.md
+0x144f20950	apu_pump_queues	fn	Audio — dedicated thread chain & system tick (observed, from audio-thread.md)	drains two pending queues: head `DAT_149ae8c70` (unconditional) then `DAT_149ae8c80` gated on `g_apu_free_count != 0`	observed	naming-ledger.md
+0x1443a6420	audio_system_init	fn	Audio — dedicated thread chain & system tick (observed, from audio-thread.md)	reads driver setting `driverSettings_NumFrameBuffers_Gen9` (default **300**); registers the job worker (`_DAT_149ae9990 = audio_tick_job_worker`); sets sleep interval=2, 256-slot × `0x400` zero-table	observed	naming-ledger.md
+0x1455e86a0	thread_pool_factory	fn	Audio — dedicated thread chain & system tick (observed, from audio-thread.md)	general worker-thread creation: `CreateThread(…, 0x10000 /*64 KB stack*/, pool_worker_entry, …)`; crash-dump via `LoadLibraryW("dbghelp.dll")`/`rpcrt4.dll`; two semaphores	observed	naming-ledger.md
+0x1455e8b00	pool_worker_entry	fn	Audio — dedicated thread chain & system tick (observed, from audio-thread.md)	the worker entry point passed to `CreateThread` by `thread_pool_factory` (likely vehicle for launching `audio_thread_main`)	inferred	naming-ledger.md
+0x141e6c110	xmem_init_main_pool	fn	Memory — XMem / UMA layer (observed)	uses all six XMem entry points	observed	naming-ledger.md
+0x141e86440	xmem_init_secondary_pool	fn	Memory — XMem / UMA layer (observed)	all six XMem entry points	observed	naming-ledger.md
+0x141e1cf60	xmem_configure_virtual_memory	fn	Memory — XMem / UMA layer (observed)	`D3D12ConfigureVirtualMemoryX`; walks a 4-entry heap table; 3 heaps protect `0x22004`, **1 at `0x2404` (PAGE_WRITECOMBINE)**	observed	naming-ledger.md
+0x140f2c460	xmem_map_pages_a	fn	Memory — XMem / UMA layer (observed)	large `XMemMapPhysicalPages` path	observed	naming-ledger.md
+0x140f2c470	xmem_map_pages_b	fn	Memory — XMem / UMA layer (observed)	large `XMemMapPhysicalPages` path (cont.)	observed	naming-ledger.md
+0x14193de10	xmem_arena_alloc	fn	Memory — XMem / UMA layer (observed)	XMem arena allocation entry	observed	naming-ledger.md
+0x145b1a7d0	uma_arena_paged_ctor	fn	Memory — paged / write-combined arena (observed this session + wc-heap doc)	sets vtable `PTR_FUN_1461883a0`; base at obj+0x20, size at obj+0x38; page-alloc init via `0x14554f680` (128 KB granularity)	observed	naming-ledger.md
+0x145b1a6e0	uma_arena_paged_ctor_user2	fn	Memory — paged / write-combined arena (observed this session + wc-heap doc)	second user of the same ctor, 16 KB granularity; stores its arena in `DAT_148420808` (different subsystem)	observed	naming-ledger.md
+0x14221a620	arena_alloc	fn	Memory — paged / write-combined arena (observed this session + wc-heap doc)	**vtable `+0x00`** — the real allocator: lock `DAT_1471bfa88` → `FUN_1410ca6d0(this+0x38, max(1,a2), a3?:0x10)` → returns `[this+0x20]+offset` (or 0 on `-1`)	observed	naming-ledger.md
+0x14221a690	arena_state_guard	fn	Memory — paged / write-combined arena (observed this session + wc-heap doc)	**vtable `+0x30`** — cheap predicate: fails (`int3`) if `[this+0x4c]==0` or `([this+0x40][N]+8 & 0x3ffffff)==0`; not an allocator	observed	naming-ledger.md
+0x142219620	uma_arena_alloc_worker	fn	Memory — paged / write-combined arena (observed this session + wc-heap doc)	guarded dispatch of slot `+0x30` under lock `DAT_1471be5d8` (name is a misnomer — it validates, does not allocate); Ghidra truncated its epilogue at a trailing `int3`	observed	naming-ledger.md
+0x1410ca6d0	arena_core_alloc	fn	Memory — paged / write-combined arena (observed this session + wc-heap doc)	**best-fit free-list block allocator** over 20-byte page descriptors at `this+0x8`; each descriptor's word@+8 packs a low-22-bit (`0x3ffffff`) size/next-free field with bit 26 = free flag; align-rounds `(size+align-1)&~(align-1)`, exact-fit fast path, returns `-1` on fail. Shares the same descriptor array `arena_state_guard` validates	observed	naming-ledger.md
+0x14221a4f0	uma_arena_bucketed_ctor	fn	Memory — paged / write-combined arena (observed this session + wc-heap doc)	heap-table entry 0 class; multi-tier/bucketed allocator, vtable `PTR_FUN_1462fc060`, registers sub-regions via `0x141cf0cb0`	observed	naming-ledger.md
+0x141cf0cb0	arena_register_subregions	fn	Memory — paged / write-combined arena (observed this session + wc-heap doc)	registers sub-regions with growing strides (`8, 0x10, 0x18, 0x20, …`)	observed	naming-ledger.md
+0x141d14170	uma_general_heap_ctor	fn	Memory — paged / write-combined arena (observed this session + wc-heap doc)	heap-table entries 4/5 class; ~0x12xx-byte state object, constant `1000` at +0x127c → general heap	observed	naming-ledger.md
+0x14221a4e0	uma_arena_atexit	fn	Memory — paged / write-combined arena (observed this session + wc-heap doc)	`atexit` handler for the free-list chain	observed	naming-ledger.md
+0x144fc99c0	uma_arena_table_get	fn	Memory — general heap / streaming-refresh consumers (observed, from streaming-refresh-consumers.md)	the arena-table accessor: `(&DAT_14aad45b8)[index*9 + field]`; ~1,600 call sites across all slots; pure index, no callee	observed	naming-ledger.md
+0x144fac3c0	uma_arena_alloc_guarded	fn	Memory — general heap / streaming-refresh consumers (observed, from streaming-refresh-consumers.md)	**get-or-allocate**: virtual getter first (`alloc_ctx_virtual_get`); if null and size≠0, state-gate on `*(arena+0x18)`, then delegate to `uma_arena_alloc_worker`; returns cached pointer on repeat (251 callers)	observed	naming-ledger.md
+0x140104070	alloc_ctx_virtual_get	fn	Memory — general heap / streaming-refresh consumers (observed, from streaming-refresh-consumers.md)	the "do we already have this buffer?" query: single vtable[0] call when `param_2 != 0`, else 0	observed	naming-ledger.md
+0x141adcc20	render_feature_lookup	fn	Rendering — hubs (observed, from the focus doc)	the string-named feature registry; all 146 render features are looked up by name through this one function	observed	naming-ledger.md
+0x142478440	renderer_bootstrap	fn	Rendering — hubs (observed, from the focus doc)	creates the D3D12 device (`D3D12XboxCreateDevice`), references `XboxBvhBuilder`, reserves XMem arena; highest out-degree in the render set	observed	naming-ledger.md
+0x145523fd0	mesh_type_dispatcher	fn	Rendering — hubs (observed, from the focus doc)	maps a mesh id → `skinned`/`preskinned`/`meshlets`/`skinnedmeshlets`/`tessellated`/… path (in-degree 6)	observed	naming-ledger.md
+0x140cbd110	tiled_deferred_lighting_init	fn	Rendering — hubs (observed, from the focus doc)	registers `deferred_lighting`, `deferred_volume`, `tiled_lighting(_standard)` via the feature registry	observed	naming-ledger.md
+0x14374f390	render_target_pass_registry	fn	Rendering — hubs (observed, from the focus doc)	builds the named G-buffer + aux target list (97 passes/materials, each suffixed `_draw`); largest fn in the render set	observed	naming-ledger.md
+0x142490110	rt_as_build_a	fn	Rendering — hubs (observed, from the focus doc)	RT acceleration-structure build via `ID3D12GraphicsCommandList6` + `…_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_BATCHED`	observed	naming-ledger.md
+0x140fe4e50	rt_as_build_b	fn	Rendering — hubs (observed, from the focus doc)	RT AS build (cont.)	observed	naming-ledger.md
+0x142490a20	rt_as_build_c	fn	Rendering — hubs (observed, from the focus doc)	RT AS build via `ID3D12GraphicsCommandList8` + `…_STRUCTURE_DESC`	observed	naming-ledger.md
+0x140ea6c60	rt_as_build_d	fn	Rendering — hubs (observed, from the focus doc)	RT AS build (cont.)	observed	naming-ledger.md
+0x140cc1f50	cascade_shadow_maps	fn	Rendering — hubs (observed, from the focus doc)	`cascadeshadows_rendering`, `shadtexture_wdcascade`	observed	naming-ledger.md
+0x1415eaf50	screenspace_shadow_config	fn	Rendering — hubs (observed, from the focus doc)	`screenshadow%s.raylength/samples min/max` config	observed	naming-ledger.md
+0x145e57da0	frame_lifecycle_bracket	fn	FPS / frame pacing (observed, from the focus doc)	`enterframe`/`frameconstructed`/`exitframe`/`update`; the per-frame enter/construct/exit bracket	observed	naming-ledger.md
+0x141bce860	frame_present_tick	fn	FPS / frame pacing (observed, from the focus doc)	`enterframe`/`frameconstructed`/`exitframe`/**`userpresent`**; wraps the Present call at frame end	observed	naming-ledger.md
+0x1456329c0	frame_throttle_governor	fn	FPS / frame pacing (observed, from the focus doc)	logs `"was throttled"`; the frame-rate governor that caps/paces when over budget	observed	naming-ledger.md
+0x1423c1290	fps_counter_asset	fn	FPS / frame pacing (observed, from the focus doc)	`persistent_assets/fps_counter`	observed	naming-ledger.md
+0x1425a57b0	audio_frame_timer	fn	FPS / frame pacing (observed, from the focus doc)	couples the audio clock to the frame loop (shared with audio)	observed	naming-ledger.md
+0x145c0af10	metadatastore_timer_updater	fn	FPS / frame pacing (observed, from the focus doc)	`updateTimersInOldLocation`; high-degree hub refreshing internal timers on the update tick (low confidence as an FPS lever)	observed	naming-ledger.md
+0x14189e980	movie_resource_loader	fn	Cutscene / movie subsystem (observed, from cutscene.md)	the movie resource loader/resolver: logs `movie resource "{0}" {1} found / not found / requires faux`; turns a movie name into a playable resource (largest + most-connected cutscene fn, out-degree 31)	observed	naming-ledger.md
+0x145e9d2a0	video_capability_query	fn	Cutscene / movie subsystem (observed, from cutscene.md)	capability query (shared with audio): `hasvideoencoder`, `hasscreenplayback`, `hasembeddedvideo`, `hasstreamingvideo`; out-degree 171	observed	naming-ledger.md
+0x14416cac0	cinematic_camera_core	fn	Cutscene / movie subsystem (observed, from cutscene.md)	`core_cameras_cinematic` — the hub scripted cutscene cameras route through (in-degree 4)	observed	naming-ledger.md
+0x145938750	moviedef_parser	fn	Cutscene / movie subsystem (observed, from cutscene.md)	parses a `moviedef "…"` block (movie definition)	observed	naming-ledger.md
+0x1456d5d80	moviedata_reader	fn	Cutscene / movie subsystem (observed, from cutscene.md)	reads `moviedata "…"` (per-movie data), in-degree 4	observed	naming-ledger.md
+0x141723320	movieview_handler	fn	Cutscene / movie subsystem (observed, from cutscene.md)	`movieview "…"` — the view/presentation of a movie	observed	naming-ledger.md
+0x1427ef4c0	movie_handler_a	fn	Cutscene / movie subsystem (observed, from cutscene.md)	generic `movie` handler (out-degree 12)	observed	naming-ledger.md
+0x1427ef740	movie_handler_b	fn	Cutscene / movie subsystem (observed, from cutscene.md)	tiny trampoline to `movie_handler_a`	observed	naming-ledger.md
+0x14245a1a0	intro_cutscene	fn	Cutscene / movie subsystem (observed, from cutscene.md)	the intro cutscene (`dj_intro`), in-degree 2	observed	naming-ledger.md
+0x1419f23a0	movies_dir_resolver_a	fn	Cutscene / movie subsystem (observed, from cutscene.md)	resolves the `movies/` asset directory	observed	naming-ledger.md
+0x1439cccf0	movies_dir_resolver_b	fn	Cutscene / movie subsystem (observed, from cutscene.md)	resolves the `movies/` asset directory (cont.)	observed	naming-ledger.md
+0x14577f9d0	movievariations_selector	fn	Cutscene / movie subsystem (observed, from cutscene.md)	`common:/data/movievariations` — variant selection for movies	observed	naming-ledger.md
+0x142216220	skiptoiis_flag_handler	fn	Cutscene / movie subsystem (observed, from cutscene.md)	`-skiptoiis` flag handler (skip-to-intro)	observed	naming-ledger.md
+0x142b8fb20	animscene_store_init	fn	Cutscene / movie subsystem (observed, from cutscene.md)	**AnimSceneStore** init/registration: wires ~310 animation-scene handlers into global vtables; the map of every anim-scene handler (runs once at startup, not a direct FPS lever); also the central animation dispatch store	observed	naming-ledger.md
+0x145ea23c0	network_io_dispatch_hub	fn	Networking (ROS + socket/HTTP)	the socket read/write fan-out (`socket_data`, out-degree 74); also the second major AVM2 VM function bridging script + data I/O	observed	naming-ledger.md
+0x143dc6270	session_ticket_parser	fn	Networking (ROS + socket/HTTP)	parses the ROS session ticket (JSON-like: `SessionKey`, `Region`, `CloudKey`, `Privileges`, …); **aborts** if `SessionKey` absent or `PosixTime` unparseable; also the region/tile lifetime authority for world streaming	observed	naming-ledger.md
+0x143da7ad0	ros_session_ticket_handler	fn	Networking (ROS + socket/HTTP)	ROS session-ticket auth handshake (`ros-sessionticket`)	inferred	naming-ledger.md
+0x14562fc10	http_client_wrapper	fn	Networking (ROS + socket/HTTP)	HTTP client (`httpcall failed due to network error`)	inferred	naming-ledger.md
+0x145bbbc60	networkdef_store	fn	Networking (ROS + socket/HTTP)	network definition store (config)	inferred	naming-ledger.md
+0x141d64380	avm2_namespace_helper	fn	UI / scripting — embedded AVM2 (ActionScript 3) VM + DirectWrite UI	VM helper for AS3 namespace URIs	inferred	naming-ledger.md
+0x145619720	ui_text_description_system	fn	UI / scripting — embedded AVM2 (ActionScript 3) VM + DirectWrite UI	UI text / item-weapon descriptions (large fan-out, out-degree 39)	inferred	naming-ledger.md
+0x144d42230	gamepad_input_handler	fn	UI / scripting — embedded AVM2 (ActionScript 3) VM + DirectWrite UI	gamepad/controller input (`gamepadanalogevent`, `controlleridx`)	observed	naming-ledger.md
+0x145a2aa50	contextual_action_prompts	fn	UI / scripting — embedded AVM2 (ActionScript 3) VM + DirectWrite UI	on-screen "press X to…" prompts (`enter_mount_prompt`, `enter_transport_prompt`)	observed	naming-ledger.md
+0x145bfcef0	script_audio_volume_bridge	fn	UI / scripting — embedded AVM2 (ActionScript 3) VM + DirectWrite UI	script→audio volume bridge (`script_%s_vol`)	inferred	naming-ledger.md
+0x1411155e0	pose_matcher	fn	Animation (skeletal + facial + GPU skinning)	blends between poses (`defaultposematcher`, out-degree 45)	inferred	naming-ledger.md
+0x140cc5b40	facial_blendshapes	fn	Animation (skeletal + facial + GPU skinning)	character facial blendshapes (`ped_standard_blendshape`)	observed	naming-ledger.md
+0x142633c70	face_animation_set	fn	Animation (skeletal + facial + GPU skinning)	face-animation set (`plfaceanims`, `pedfaceanims`)	observed	naming-ledger.md
+0x140cc5160	gpu_skinning_bvh	fn	Animation (skeletal + facial + GPU skinning)	GPU skinning via BVH (ties to the rendering/BVH path)	observed	naming-ledger.md
+0x145915250	gpu_particle_physics_unit	fn	Physics (config-driven + GPU particle unit)	GPU particle-physics unit ("ptxu": acceleration/collision/velocity)	observed	naming-ledger.md
+0x144d71a90	acceleration_vector_handler	fn	Physics (config-driven + GPU particle unit)	acceleration-vector handling (`accelerationx/y/z`)	inferred	naming-ledger.md
+0x144454be0	inertia_gravity_config	fn	Physics (config-driven + GPU particle unit)	inertia/gravity config (`inertiascale`, `anginertia`, `gravityfactor`)	observed	naming-ledger.md
+0x144896800	wheel_friction_config_a	fn	Physics (config-driven + GPU particle unit)	wheel/vehicle friction config (feeds vehicles)	inferred	naming-ledger.md
+0x1448968e0	wheel_friction_config_b	fn	Physics (config-driven + GPU particle unit)	wheel/vehicle friction config (cont.)	inferred	naming-ledger.md
+0x143cf00f0	utility_ai	fn	AI / gameplay (utility + navmesh + threat)	utility-based behavior scoring (`utility`, out-degree 25)	inferred	naming-ledger.md
+0x143a8dda0	navmesh_pathfinding_a	fn	AI / gameplay (utility + navmesh + threat)	navmesh pathfinding (`navmeshes`)	observed	naming-ledger.md
+0x141c0a4c0	navmesh_manifest_b	fn	AI / gameplay (utility + navmesh + threat)	navmesh manifest loader (`navmeshes_manifest%i`)	observed	naming-ledger.md
+0x1409e42c0	threat_assessment_update_a	fn	AI / gameplay (utility + navmesh + threat)	threat-assessment update (`updatethreat`)	observed	naming-ledger.md
+0x141f69d80	threat_assessment_update_b	fn	AI / gameplay (utility + navmesh + threat)	threat-assessment update, alpha-only variant (`updatethreatalphaonly`)	observed	naming-ledger.md
+0x1432b5e50	vehicle_glass_render	fn	Vehicles (render + engine/damage + streamed audio)	vehicle glass/transparency render (`standard_vehicle_glass_crack`, `alphatransmission*`; large, out-degree 32)	observed	naming-ledger.md
+0x140cc69e0	vehicle_glass_draw_passes	fn	Vehicles (render + engine/damage + streamed audio)	vehicle-glass draw passes (`vehicleglass_backface_draw`)	observed	naming-ledger.md
+0x1458fd140	engine_damage_fire_states	fn	Vehicles (render + engine/damage + streamed audio)	engine damage/fire states (`engine_1_fire`…`engine_4_fire`)	observed	naming-ledger.md
+0x1420f7550	streamed_vehicle_audio	fn	Vehicles (render + engine/damage + streamed audio)	streamed vehicle audio (`stream_vehicle_%d`, `stream_vehicle_aircraft_%d`)	observed	naming-ledger.md
+0x145aa1420	ammo_management	fn	Weapons (state + ammo + melee/projectile)	ammo counts/types (`aggrsammoleft`, `vicammotype`); also spans world_streaming (hostile types)	observed	naming-ledger.md
+0x141f69f10	weapon_state_flags	fn	Weapons (state + ammo + melee/projectile)	weapon state flags (`sfisoutofammo`, `sfisweaponreloading`, `sfisweaponready`)	observed	naming-ledger.md
+0x142635a40	melee_projectile_handling	fn	Weapons (state + ammo + melee/projectile)	melee/projectile handling (`ammothrowamt`, `wpnmelee`)	inferred	naming-ledger.md
+0x141d90340	weapon_request_queue	fn	Weapons (state + ammo + melee/projectile)	weapon request queue (`weaponrequests`)	observed	naming-ledger.md
+0x1441db790	streaming_chunk_manager	fn	World streaming (chunk/region/cell LOD)	streaming chunk manager (`chunked`, in-degree 4, out-degree 44)	observed	naming-ledger.md
+0x1410f2eb0	chunklist_loader	fn	World streaming (chunk/region/cell LOD)	config-driven chunklist loader (`%s%s/config/chunklist.txt`)	observed	naming-ledger.md
+0x143dc4780	region_code_manager	fn	World streaming (chunk/region/cell LOD)	region-code manager (`regioncode`, out-degree 19)	observed	naming-ledger.md
+0x1447d1140	cell_size_config	fn	World streaming (chunk/region/cell LOD)	grid cell-size config (`cellsizex:`, `cellsizey:`)	observed	naming-ledger.md
+0x140004b40	spinlock_enter_reentrant	fn	Locks / low-level helpers (observed)	acquire: if owner==current thread (TLS-cached id) just bump recursion@+8; else spin-claim (`owner<<32\	1`) and yield via `FUN_144f4b620` when contended	naming-ledger.md
+0x144d9dab0	spinlock_leave_reentrant	fn	Locks / low-level helpers (observed)	release: decrement recursion@+8; on 0, spin-release the owner word and wake one waiter via `FUN_1400062d0`	observed	naming-ledger.md
+0x144f4b620	spinlock_yield	fn	Locks / low-level helpers (observed)	contention back-off called from `spinlock_enter_reentrant` (likely `SwitchToThread`/`Sleep`)	inferred	naming-ledger.md
+0x1400062d0	waiter_signal	fn	Locks / low-level helpers (observed)	wakes a queued waiter on release (condition-variable / event signal)	inferred	naming-ledger.md
+DAT_149ae8c98	g_apu_slot_by_stream	global	Globals (data symbols)	per-stream slot index (stride `0xc`)	observed	naming-ledger.md
+DAT_149ae8c90	g_apu_state_by_stream	global	Globals (data symbols)	per-stream state word (stride `0xc`)	observed	naming-ledger.md
+DAT_149ae8b6a	g_apu_freelist_head	global	Globals (data symbols)	u16 free-list head (`0x80` = exhausted)	observed	naming-ledger.md
+DAT_149ae8b6c	g_apu_freelist	global	Globals (data symbols)	u16[128] free list	observed	naming-ledger.md
+DAT_149ae8c6c	g_apu_free_count	global	Globals (data symbols)	free-slot count	observed	naming-ledger.md
+DAT_149ae8960	g_apu_connection	global	Globals (data symbols)	APU connection handle	observed	naming-ledger.md
+DAT_1471bf9b0	g_heap_size_table	global	Globals (data symbols)	4 × 8 bytes; the XMem heap size table walked by `xmem_configure_virtual_memory`	observed	naming-ledger.md
+DAT_1471c2808	wc_streaming_arena_obj	global	Globals (data symbols)	the single write-combined streaming arena object (vtable `0x1461883a0`)	observed	naming-ledger.md
+DAT_1471be5d8	lock_uma_alloc_worker	global	Globals (data symbols)	critical section for `uma_arena_alloc_worker`	observed	naming-ledger.md
+DAT_1471bfa88	lock_arena_alloc	global	Globals (data symbols)	critical section for `arena_alloc` (vtable `+0x00`)	observed	naming-ledger.md
+DAT_149ae8c70	g_apu_queue_head_a	global	Globals (data symbols)	APU pending-queue head, drained unconditionally by `apu_pump_queues`	observed	naming-ledger.md
+DAT_149ae8c80	g_apu_queue_head_b	global	Globals (data symbols)	APU pending-queue head, drained only while `g_apu_free_count != 0`	observed	naming-ledger.md
+DAT_149ae8c84	g_apu_free_limit	global	Globals (data symbols)	limit compared against the free-slot count in `apu_pump_queues`	observed	naming-ledger.md
+DAT_149ae8950	g_apu_stream_ring_count	global	Globals (data symbols)	u16 count of live APU streams (ring)	observed	naming-ledger.md
+DAT_149ae8948	g_apu_stream_ring	global	Globals (data symbols)	pointer array for the APU stream ring walked by `apu_process_frame`	observed	naming-ledger.md
+DAT_149ae8930	g_apu_active_stream_count	global	Globals (data symbols)	active-stream count, LOCK/UNLOCK-decremented in `apu_process_frame`	observed	naming-ledger.md
+DAT_147444b30	general_heap_arena_obj	global	Globals (data symbols)	the `(0,5)` general-heap arena (heap 4, protect `0x22004`, not WC); dominant arena by call-site count	observed	naming-ledger.md
+DAT_14aad45b8	g_uma_arena_table	global	Globals (data symbols)	the UMA arena table indexed by `uma_arena_table_get` (stride 9 qwords)	observed	naming-ledger.md

@@ -61,7 +61,9 @@ and its replacement shaders are cross-referenced to the addresses below.
 
 | doc | what it gives you |
 |---|---|
-| [naming-ledger.md](naming-ledger.md) | **the flat index** — every resolved function & global (~116 fns + ~19 globals), grouped by all 13 subsystems, each with a one-line purpose and `observed`/`inferred` confidence. The single source of truth for names. |
+| [naming-ledger.md](naming-ledger.md) | **the flat index** — every resolved function & global (129 symbols: 111 fns + 18 globals), grouped by all 13 subsystems, each with a one-line purpose and `observed`/`inferred` confidence. The single source of truth for names. |
+| [named-symbols.tsv](named-symbols.tsv) | the same registry as **machine-readable TSV** (address, name, kind, subsystem, purpose, confidence) — for tooling, joins against your own decompile, and Ghidra import. Regenerate after ledger edits: `python3 tools/ledger_to_tsv.py`. |
+| [tools/ghidra_apply_names.py](../../tools/ghidra_apply_names.py) | GhidraScript that **applies the registry to your own decompile** — renames `FUN_*`, creates missing functions, labels globals; never clobbers names you already set. |
 | [navigability.md](navigability.md) | what the decompile **can and cannot** answer; when to use it vs larp's replacement sources. |
 
 **Priority-area deep dives** (mechanism, call graphs, evidence) — in
@@ -111,8 +113,8 @@ Coarser than the focus docs; useful for structure without names.
 
 ## What's open / parked
 
-- **Per-function naming is a long tail.** ~116 of 364,127 functions are named at
-  the *hub* level (all 13 subsystems covered). Deeper per-function naming has
+- **Per-function naming is a long tail.** 129 symbols (111 functions) of 364,127
+  are named at the *hub* level (all 13 subsystems covered). Deeper per-function naming has
   diminishing returns for the FPS goal; the ledger grows as specific addresses
   come up from logs/crashes/hooks.
 - **Feature→address mapping is indirect** because the binary is symbol-free. The
