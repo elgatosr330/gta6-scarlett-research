@@ -114,6 +114,24 @@ long-lived buffers, written by statically-opaque update code. See
 | `0x144fac3c0` | `uma_arena_alloc_guarded` | **get-or-allocate**: virtual getter first (`alloc_ctx_virtual_get`); if null and size≠0, state-gate on `*(arena+0x18)`, then delegate to `uma_arena_alloc_worker`; returns cached pointer on repeat (251 callers) | observed |
 | `0x140104070` | `alloc_ctx_virtual_get` | the "do we already have this buffer?" query: single vtable[0] call when `param_2 != 0`, else 0 | observed |
 
+### Memory — arena-table field-5 type-registration family (observed, from arena-table-census.md)
+
+Full census: all 1,431 `uma_arena_table_get` call sites pass heap index 0; field 5 dominates (1,053).
+The field-5 population (1,041 fns, 1,009 in the contiguous `0x145xxxxxx` region) is a rigid
+one-shot init template: hashed type-key lookup → TLS current-arena swap → `0x38` alloc → AVX2
+array-fill init → global store → TLS restore. 937/1,041 have indegree exactly 1 (one-shot
+registration, not per-frame churn). See
+[`subsystems/focus-analysis/arena-table-census.md`](subsystems/focus-analysis/arena-table-census.md).
+
+| address | name | purpose (one line) | conf |
+|---|---|---|---|
+| `0x1450cef40` | `type_map_lookup` | chained hash map `[hash:4][value:4][next:8]`, bucket = `hash % count`; map base/count from `DAT_14abbeef0` (+8/+0x10); 38 distinct type-key constants, none in the RPF9 dict (open item) | observed |
+| `0x144fd9dd0` | `tls_arena_swap_save` | writes new arena into TLS slot `0x13a8`, returns previous via param_1 | observed |
+| `0x144fd9d80` | `tls_arena_swap_restore` | restores TLS slot `0x13a8` | observed |
+| `0x144f97130` | `arena_alloc_current` | allocates from the TLS current-arena pointer (slot `0x13a8`) | observed |
+| `0x1416cbe00` | `array_fill_init_a` | AVX2 fill of `count × elem_size` into fresh object; TLS capacity check at `+0x1450` (616 callers) | observed |
+| `0x141895e90` | `array_fill_init_b` | near-identical variant (686 B vs 682 B; 384 callers) | observed |
+
 ## Rendering — hubs (observed, from the focus doc)
 
 The renderer is a **string-named feature registry**: 146 passes/effects are looked up by name through one
