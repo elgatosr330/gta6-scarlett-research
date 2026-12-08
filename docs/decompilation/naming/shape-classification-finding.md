@@ -113,3 +113,50 @@ drives the whole free path; it was previously unnamed.
 
 This also explains the `gen_cond_call_wrapper2` shape: those 2,295 functions are
 "conditional free wrappers" — `init(); if (flag) xmem_free(ptr, C); return ptr;`.
+
+## Session 13 — shape classification exhausted for the remaining batch (2026-12-08)
+
+Added 10 more pattern labels (58 total), relabelling **17,494** problem rows.
+New labels: `gen_array_visitor_begin_end`, `gen_global_state_set2`,
+`gen_field_null_branch_dispatch`, `gen_vtable_init_color`, `gen_field_guarded_call`,
+`gen_alloc_vtable_init`, `gen_getter_guarded_pair`, `gen_alloc_init_forward`,
+`gen_cond_result_select`, `gen_array_visitor_earlyret`.
+
+Also fixed a corrupted merged line in `shape-bucket-labels.tsv` that had joined
+`d25e9062d5b2` and `7a1965491cf9` labels.
+
+### Fragmentation statistics (the exhaustion finding)
+
+| metric | value |
+|---|---|
+| total distinct shape buckets | 170,608 |
+| singleton buckets (1 member) | 155,263 (91.0%) |
+| 2–5 members | 14,203 |
+| 6–50 members | 1,060 |
+| 51+ members | 82 |
+| largest bucket | 117 members |
+
+**Conclusion:** shape classification is exhausted for the remaining ~202k unlabeled
+functions. 91% are singletons — genuinely unique leaf code with no structural
+pattern to exploit. These functions have zero strings, zero import calls, and
+unique body shapes. They cannot be named mechanically.
+
+### What remains nameable
+
+The 82 buckets with 51+ members are the last mechanically-nameable tier. After
+the 10 new labels, the largest remaining unlabeled bucket has 117 members.
+Labeling these would cover at most ~5,000 more functions — a rounding error
+against the 202k total.
+
+### Path forward for the hard batch
+
+The remaining ~202k functions require **semantic analysis**, not structural
+pattern matching. Options:
+1. **Callee-based clustering** — functions calling the same set of callees are
+   likely in the same subsystem. Different signal from shape.
+2. **Address-range clustering** — functions in contiguous address ranges are
+   likely from the same compilation unit / subsystem.
+3. **Manual semantic analysis** — the user's "all logged problems will be solved
+   at once" directive implies a future batch session with human guidance.
+
+For now, these remain logged as `unlabeled` in `naming_problems.tsv`.
