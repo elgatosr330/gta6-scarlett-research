@@ -440,6 +440,31 @@ def cmd_signatures(args):
 _NUM_SUFFIX = re.compile(r"[_]{1,2}\d{1,4}$")
 
 
+def _default_family_labels():
+    """Path to the curated family-label file (docs/decompilation/naming/
+    family-labels.tsv), resolved relative to this script's repo root.
+    Returns None if not found."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    repo = os.path.dirname(here)
+    p = os.path.join(repo, "docs", "decompilation", "naming", "family-labels.tsv")
+    return p if os.path.exists(p) else None
+
+
+def _load_family_labels(path):
+    """signature (comma-joined sorted data refs, no 0x) -> label."""
+    labels = {}
+    if not path or not os.path.exists(path):
+        return labels
+    with open(path, "r", encoding="utf-8") as fh:
+        for line in fh:
+            if line.startswith("#"):
+                continue
+            p = line.rstrip("\n").split("\t")
+            if len(p) >= 2 and p[0] and p[1]:
+                labels[p[0].strip().lower()] = p[1].strip()
+    return labels
+
+
 def cmd_families(args):
     """Group unnamed functions by their exact data-ref signature and name them
     after the family their already-named cluster-members belong to.
@@ -452,6 +477,10 @@ def cmd_families(args):
     members are named `<family_base>__NNNN`, where family_base is the dominant
     name of the cluster's named members, or a `dref__<global>__fam` placeholder
     when the cluster has none.
+
+    A curated label in docs/decompilation/naming/family-labels.tsv (keyed by
+    the exact comma-joined data-ref signature) overrides both the dominant name
+    and the placeholder, so hand-verified semantic family names win.
     """
     corpus = args.corpus
     data_path = os.path.join(corpus, "_data.tsv")
@@ -488,10 +517,14 @@ def cmd_families(args):
             continue
         sig_funcs[tuple(sorted(refs))].append(func)
 
+    fam_labels = _load_family_labels(getattr(args, "family_labels", None)
+                                     or _default_family_labels())
+
     out_rows = []
     base_used = Counter()
     n_clusters = 0
     n_named_by = 0
+    n_curated = 0
     for sig, members in sig_funcs.items():
         if len(members) < args.min_size:
             continue
@@ -502,7 +535,11 @@ def cmd_families(args):
         for m in members:
             if m in named:
                 base_counts[name_base[m]] += 1
-        if base_counts:
+        curated = fam_labels.get(",".join(sig))
+        if curated:
+            base = curated
+            n_curated += 1
+        elif base_counts:
             base = base_counts.most_common(1)[0][0]
         else:
             base = f"dref__{sig[0]}__fam"
@@ -520,8 +557,9 @@ def cmd_families(args):
         for row in sorted(out_rows):
             fh.write("\t".join(row) + "\n")
 
-    print(f"data-ref clusters (>={args.min_size}): {n_clusters}; "
-          f"functions named: {n_named_by} -> {fam_path}", flush=True)
+    print(f"data-ref clusters (>={args.min_size}): {n_clusters} "
+          f"({n_curated} curated); functions named: {n_named_by} -> {fam_path}",
+          flush=True)
 
 
 # --------------------------------------------------------------------------- #
@@ -679,6 +717,8 @@ def main():
     p = sub.add_parser("families")
     p.add_argument("--corpus", required=True)
     p.add_argument("--min-size", type=int, default=50)
+    p.add_argument("--family-labels", default=None,
+                   help="curated family-label TSV (default: docs/decompilation/naming/family-labels.tsv)")
     p.set_defaults(func=cmd_families)
 
     p = sub.add_parser("consolidate")

@@ -1,0 +1,26 @@
+# Curated family labels for data-ref-signature clusters.
+# signature = comma-joined sorted data-ref addresses (no 0x), exactly as the
+# families stage computes them. label = semantic family name applied to every
+# unnamed member of the cluster whose data-ref set matches the signature.
+#
+# Confidence and evidence per label are recorded in the note column and in
+# docs/decompilation/subsystems/focus-analysis/. Labels are PATTERN/family
+# names: they say what the code does as a group, not what each instance is.
+# A label here overrides the pipeline's dominant-name and dref__ placeholder.
+#
+# signature	label	confidence	note
+14aad44e0	spinlock_guarded_call	high	6,580 members; every sampled member is a spinlock_enter_reentrant(0x140004b40)/spinlock_leave_reentrant(0x144d9dab0) guard pair around one call; lock fns hand-named in ledger
+14abce178,14abce1e8,14abce1f8	dirty_page_track_note	high	2,136 members; 512-byte-page dirty-bit marker over the game's XMem region; see focus-analysis/dirty-page-tracker.md
+14a9ec8f0	handle_table_resolve	high	59 members; sampled member 0x14012d970 is a handle->pointer resolver (handle & 0x1ffff, validity table at DAT[5], ptr = handle*stride + base)
+14abbe018,14abbe024,14abbe030,14abbe040	handle_table_dispatch	high	57 members; sampled member 0x140150a60 indexes a u16 table by (handle & 0x1ffff)*stride then vtable-dispatches through *DAT_14abbe018
+1499fcb70	res_index_from_ptr	high	55 members; every member is the 2-line (ptr - *DAT) / *(u32*)(DAT+1) index-from-pointer helper over a per-subsystem stride table
+1499ab1b8	res_index_from_ptr	high	54 members; identical 2-line idiom, different table
+1499aaee8	res_index_from_ptr	high	54 members; identical 2-line idiom, different table
+1499aafd8	res_index_from_ptr	high	53 members; identical 2-line idiom, different table
+1499ab218	res_index_from_ptr	high	52 members; identical 2-line idiom, different table
+14ab56668	res_index_from_ptr	medium	1,267 members; sampled member 0x140214680 does ptr->index via stride table then encodes handle (idx & 0x1ffff | 0x20000); medium because bodies vary more than the 1499a* ones
+145fc6ed8	gen_float_const_compare	medium	2,801 members; sampled members are generated AVX float compare/blend against float constants (DAT used as the constant); medium confidence
+14abbe7c0	handle_table_lookup	medium	2,656 members; sampled members mask handles with 0x1ffff and probe a table; medium confidence
+14abb6918	handle_state_check	medium	2,548 members; sampled members call into the handle-state accessor region (0x144e23xxx/0x144e24xxx); medium confidence
+14abcc310	global_iface_vtable_call	medium	1,399 members; sampled member 0x140180fe0 dispatches (**(code**)(*DAT + 0x60))(DAT, arg) through a global interface pointer; medium confidence
+14a955030,14a9550b0	obj_ctor_init	medium	58 members; sampled members are object initializers (set vtable PTR_FUN_*, zero/seed fields, LOCK-guarded init); medium confidence

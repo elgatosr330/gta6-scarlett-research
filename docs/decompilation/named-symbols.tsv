@@ -169,3 +169,12 @@ DAT_14aad45b8	g_uma_arena_table	global	Globals (data symbols)	the UMA arena tabl
 0x14094d4f0	handle_state_clear_pair	fn	Handle lifecycle state machine	zeroes primary and companion table at handle h	observed	handle-state-table.md
 0x142d756f0	handle_table_destroy	fn	Handle lifecycle state machine	frees the table, clears DAT_147c331c0/c4/c8	observed	handle-state-table.md
 0x142db2cc0	handle_table_construct	fn	Handle lifecycle state machine	17,250 B fully-unrolled initializer	observed	handle-state-table.md
+0x145b53d90	dirty_region_register	fn	Memory — dirty-page tracker	calls FUN_141d6e620 (XMem virtual-memory configure), stores committed base in DAT_14abce178, computes page counts, allocates byte bitmap	observed	naming-ledger.md
+0x145b53ba0	dirty_tracker_subsystem_init	fn	Memory — dirty-page tracker	registrar -> tracker init -> _DAT_1498c1xxx descriptor table + 2 fn ptrs	observed	naming-ledger.md
+0x141d6e5c0	dirty_page_tracker_init	fn	Memory — dirty-page tracker	DAT_14abce1f4=0x8000; memset(DAT_14abce1f8,0,0x8000); DAT_14abce1e8=base	observed	naming-ledger.md
+0x143dddee0	dirty_page_tracker_shutdown	fn	Memory — dirty-page tracker	zero counters, free bitmap (twin a)	observed	naming-ledger.md
+0x143e0a9c0	dirty_page_tracker_shutdown	fn	Memory — dirty-page tracker	zero counters, free bitmap (twin b, byte-identical)	observed	naming-ledger.md
+0x143e1a850	dirty_region_unregister	fn	Memory — dirty-page tracker	FUN_143e1a8b0(base,spare), zero block, free DAT_14abce1b8	observed	naming-ledger.md
+0x145efdf40	dirty_tracker_globals_reset	fn	Memory — dirty-page tracker	zeroes the block, sets defaults (DAT_14abce1e4=1000)	observed	naming-ledger.md
+0x1401c2850	dirty_bitmap_flush_a	fn	Memory — dirty-page tracker	iterates per-object dirty bitmap, processes entries (inferred from 2 samples)	inferred	naming-ledger.md
+0x1401c3050	dirty_bitmap_flush_b	fn	Memory — dirty-page tracker	iterates per-object dirty bitmap, processes entries (inferred from 2 samples)	inferred	naming-ledger.md

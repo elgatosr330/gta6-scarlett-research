@@ -332,6 +332,29 @@ Complete family = exactly 10 accessors (census of the single shared base pointer
 | `0x142d756f0` | `handle_table_destroy` | frees the table, clears `DAT_147c331c0/c4/c8` | observed |
 | `0x142db2cc0` | `handle_table_construct` | 17,250 B unrolled initializer | observed |
 
+## Dirty-page tracker — the game's own write-tracking over its XMem region (data-ref clustering, 2026-12-08)
+
+See [`subsystems/focus-analysis/dirty-page-tracker.md`](subsystems/focus-analysis/dirty-page-tracker.md) for the full write-up.
+The game maintains a 512-byte-page dirty bitmap (`0x8000` bytes = 32,768 bits × 512 B = 16 MB region) over its committed
+XMem (unified-memory) region. This is the *source* of the per-frame page-refresh work the leonida translation layer pays for
+(~4.4 GB checked/frame, ~99.6% unchanged in owner logs). Key hook for the discrete-GPU+RAM goal: suppress/coalesce these marks
+and the refresh cost drops directly.
+
+| address | name | purpose (one line) | conf |
+|---|---|---|---|
+| `0x145b53d90` | `dirty_region_register` | calls `FUN_141d6e620` (XMem virtual-memory configure), stores committed base in `DAT_14abce178`, computes page counts, allocates byte bitmap | observed |
+| `0x145b53ba0` | `dirty_tracker_subsystem_init` | registrar → tracker init → `_DAT_1498c1xxx` descriptor table + 2 fn ptrs | observed |
+| `0x141d6e5c0` | `dirty_page_tracker_init` | `DAT_14abce1f4 = 0x8000`; `memset(DAT_14abce1f8,0,0x8000)`; `DAT_14abce1e8 = base` | observed |
+| `0x143dddee0` | `dirty_page_tracker_shutdown` *(twin)* | zero counters, free bitmap | observed |
+| `0x143e0a9c0` | `dirty_page_tracker_shutdown` *(twin)* | byte-identical twin | observed |
+| `0x143e1a850` | `dirty_region_unregister` | `FUN_143e1a8b0(base,spare)`, zero block, free `DAT_14abce1b8` | observed |
+| `0x145efdf40` | `dirty_tracker_globals_reset` | zeroes the block, sets defaults (`DAT_14abce1e4 = 1000`) | observed |
+| `0x1401c2850`, `0x1401c3050`, … | `dirty_bitmap_flush_*` | large fns iterating the per-object dirty bitmap and processing entries | inferred (2 samples) |
+| 2,136 members | `dirty_page_track_note__NNNN` | the note-write family: 2 MB quick guard + 16 MB region check → set 512-B page dirty bit | observed (sampled) |
+
+Globals: `DAT_14abce178` (tracked-region base), `DAT_14abce1e8` (16 MB region base), `DAT_14abce1f8` (dirty bitmap),
+`DAT_14abce180` (page count), `DAT_14abce1b8` (byte bitmap), `DAT_14abce1f0/f4` (counters). See focus doc for the full block.
+
 ## Globals (data symbols)
 
 | symbol | name | note | conf |
