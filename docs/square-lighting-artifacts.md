@@ -410,3 +410,61 @@ The block geometry has never been measured precisely. A lossless screenshot
 at native resolution would discriminate: 8 x 4 points at wave lanes, 8 x 8
 at tiles, and an irregular size at a buffer being fed wrong. That is the
 cheapest next step and needs no game run.
+
+## MEASURED: the blocks are not quantised to any grid
+
+Captured at true 1:1 - `resolution = 2560x1440` pinned to the monitor's
+native mode, `upscaler = off`, game fullscreen, verified from the log
+(`the title's output size this run: 2560x1440`) and from the capture itself
+(content exactly 2560x1440, no letterbox). Every pixel is a render pixel.
+
+43 rectangular bright regions, found as connected components at least 40
+luminance above a 50-row local median background and at least 60% filled:
+
+    HEIGHT   median 12   mean 12.8   range  4..27
+    WIDTH    median 17   mean 20.0   range 12..52
+
+    heights a multiple of  4:  30%   (chance 25%)
+    widths  a multiple of  8:   5%   (chance 12.5%)
+    widths  a multiple of 16:   5%   (chance 6.2%)
+
+Grid alignment of block edges, y and x modulo 4/8/16/32/64: no enrichment
+above chance. (Apparent x3-x4 "enrichment" at mod 64 is what 171 samples in
+64 bins look like by chance; it disappears under connected-component
+analysis.)
+
+### What this falsifies
+
+- **Wave lanes.** A wave32 artifact would be rigidly quantised - 32 lanes as
+  8 x 4 pixels. These are not. The "about 8 x 4" figure that motivated the
+  whole wave theory came from eyeballing scaled, JPEG-compressed screenshots
+  and was simply wrong. It cost a patch, a rebuild and a test run.
+- **Tiled or clustered structures.** Tile classification or clustered
+  lighting would align to an 8 or 16 pixel grid. No alignment exists.
+
+### What it leaves
+
+Irregular, unaligned, arbitrarily-sized bright rectangles are what **data
+landing in the wrong place** looks like, not what a shader computing wrong
+values looks like. The leading candidate is now:
+
+**`heapfeed`** - the title's graphics heap mirrored into one card buffer by
+~5,200 copies a frame, taken "at once, on the caller's thread", with the
+submission waiting on them (`crates/larp-gpu/src/heapfeed.rs`). A copy
+landing at the wrong offset puts unrelated bytes into a region the shaders
+then read as material or lighting data. The once-fired null UAV
+(`unordered buffer view: the host would refuse it, left null format=39
+first=10891040 count=0 stride=0 raw=true width=182452224`) belongs to this
+family.
+
+Secondary: descriptor/table handling (`tablefill`: 5,358 transient tables,
+52,462 entries a frame).
+
+### Method note
+
+Four capture attempts failed before this one produced usable pixels: chat
+re-encoding, the wrong window, a scaled 2420x1360 pane, and a letterboxed
+window. Each would have yielded a confident wrong answer. The lesson is the
+same one the settings retraction taught: **verify the instrument before
+trusting the reading.** For a geometry measurement that means confirming
+render resolution equals display resolution and the capture is lossless.
