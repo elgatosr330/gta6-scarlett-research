@@ -434,6 +434,97 @@ def cmd_signatures(args):
 
 
 # --------------------------------------------------------------------------- #
+# families stage — data-reference clustering: propagate family names
+# --------------------------------------------------------------------------- #
+
+_NUM_SUFFIX = re.compile(r"[_]{1,2}\d{1,4}$")
+
+
+def cmd_families(args):
+    """Group unnamed functions by their exact data-ref signature and name them
+    after the family their already-named cluster-members belong to.
+
+    Generated code families (see docs/decompilation/naming/
+    generated-families-finding.md) emit identical bodies once per module; each
+    member calls a *different* module-local helper (so callee-signature grouping
+    fails) but references the *same* set of data globals. This stage recovers
+    them: for every data-ref-signature cluster of size >= --min-size, unnamed
+    members are named `<family_base>__NNNN`, where family_base is the dominant
+    name of the cluster's named members, or a `dref__<global>__fam` placeholder
+    when the cluster has none.
+    """
+    corpus = args.corpus
+    data_path = os.path.join(corpus, "_data.tsv")
+    if not os.path.exists(data_path):
+        sys.exit(f"missing {data_path}")
+
+    # existing names must not be clobbered
+    named = set()
+    name_base = {}  # entry -> base name (suffix stripped)
+    for np in ("_names.tsv", "_names_all.tsv"):
+        pth = os.path.join(corpus, np)
+        if not os.path.exists(pth):
+            continue
+        with open(pth, "r", encoding="utf-8") as fh:
+            next(fh, None)
+            for line in fh:
+                p = line.rstrip("\n").split("\t")
+                if len(p) >= 2 and p[1]:
+                    e = p[0].lower()
+                    named.add(e)
+                    name_base[e] = _NUM_SUFFIX.sub("", p[1])
+
+    # function -> sorted data-ref signature
+    func_refs = defaultdict(set)
+    with open(data_path, "r", encoding="utf-8") as fh:
+        for line in fh:
+            p = line.rstrip("\n").split("\t")
+            if len(p) == 2:
+                func_refs[p[0].lower()].add(p[1].lower())
+
+    sig_funcs = defaultdict(list)
+    for func, refs in func_refs.items():
+        if func in named:
+            continue
+        sig_funcs[tuple(sorted(refs))].append(func)
+
+    out_rows = []
+    base_used = Counter()
+    n_clusters = 0
+    n_named_by = 0
+    for sig, members in sig_funcs.items():
+        if len(members) < args.min_size:
+            continue
+        n_clusters += 1
+        members_sorted = sorted(members)
+        # dominant base name among named members of this cluster
+        base_counts = Counter()
+        for m in members:
+            if m in named:
+                base_counts[name_base[m]] += 1
+        if base_counts:
+            base = base_counts.most_common(1)[0][0]
+        else:
+            base = f"dref__{sig[0]}__fam"
+        b = base_used[base]
+        base_used[base] += 1
+        base = base if b == 0 else f"{base}b{b}"
+        for i, m in enumerate(members_sorted):
+            out_rows.append((m, f"{base}__{i:04d}", "low", "T7-family",
+                             f"data-ref cluster size={len(members)}"))
+            n_named_by += 1
+
+    fam_path = os.path.join(corpus, "_names_family.tsv")
+    with open(fam_path, "w", encoding="utf-8") as fh:
+        fh.write("entry\tname\tconfidence\ttier\tevidence\n")
+        for row in sorted(out_rows):
+            fh.write("\t".join(row) + "\n")
+
+    print(f"data-ref clusters (>={args.min_size}): {n_clusters}; "
+          f"functions named: {n_named_by} -> {fam_path}", flush=True)
+
+
+# --------------------------------------------------------------------------- #
 # consolidate stage — merge all name sources into one authoritative view
 # --------------------------------------------------------------------------- #
 
@@ -442,9 +533,10 @@ def cmd_consolidate(args):
     # precedence: hand ledger > pipeline tiers > signature clusters
     sources = [("_names.tsv", "ledger"),
                ("_names_all.tsv", "pipeline"),
+               ("_names_family.tsv", "family"),
                ("_names_signature.tsv", "signature")]
     best = {}  # entry -> (name, confidence, tier, evidence, src)
-    rank = {"ledger": 0, "pipeline": 1, "signature": 2}
+    rank = {"ledger": 0, "pipeline": 1, "family": 2, "signature": 3}
     for fn, src in sources:
         pth = os.path.join(corpus, fn)
         if not os.path.exists(pth):
@@ -554,6 +646,11 @@ def main():
     p.add_argument("--subsystems", default=None)
     p.add_argument("--min-group", type=int, default=3)
     p.set_defaults(func=cmd_signatures)
+
+    p = sub.add_parser("families")
+    p.add_argument("--corpus", required=True)
+    p.add_argument("--min-size", type=int, default=50)
+    p.set_defaults(func=cmd_families)
 
     p = sub.add_parser("consolidate")
     p.add_argument("--corpus", required=True)
