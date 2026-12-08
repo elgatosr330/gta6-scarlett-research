@@ -54,7 +54,7 @@ configuration error.
 
 ### What was tried and did NOT work
 
-Setting a Windows-style path, `LEONIDA_AUDIO_CAPTURE=Z:\home\cj\...\x.wav`
+Setting a Windows-style path, `LEONIDA_AUDIO_CAPTURE=Z:\home\<user>\...\x.wav`
 (`z: -> /` is a valid mapping in the prefix). Identical failure, identical
 timestamp offset. Recorded because the Linux-path hypothesis is the obvious
 first guess and it is wrong.

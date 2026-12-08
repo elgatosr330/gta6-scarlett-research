@@ -1,4 +1,4 @@
---- /tmp/claude-1000/-home-cj-Documents-gta6-scarlett-research/06c1285d-3d69-4259-8087-5f66f74ee562/scratchpad/library.rs.orig	2026-12-07 11:01:36.795289952 -0800
+--- /tmp/scratchpad/library.rs.orig	2026-12-07 11:01:36.795289952 -0800
 +++ d3d12/crates/leonida-gpu/src/pipeline/library.rs	2026-12-07 11:01:36.802300751 -0800
 @@ -891,7 +891,29 @@
      if *ALL.get_or_init(|| std::env::var_os("LEONIDA_EARLY_ALL").is_some_and(|v| v == "1")) {

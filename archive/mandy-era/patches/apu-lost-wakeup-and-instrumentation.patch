@@ -1,4 +1,4 @@
---- /tmp/claude-1000/-home-cj-Documents-gta6-scarlett-research/06c1285d-3d69-4259-8087-5f66f74ee562/scratchpad/apu.rs.orig	2026-12-04 15:43:42.825607889 -0800
+--- /tmp/scratchpad/apu.rs.orig	2026-12-04 15:43:42.825607889 -0800
 +++ d3d12/crates/leonida-hle/src/modules/apu.rs	2026-12-06 21:54:20.716844300 -0800
 @@ -268,8 +268,10 @@
          streams,

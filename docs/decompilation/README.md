@@ -25,9 +25,10 @@ links down.
 The binary is **symbol-free**: functions are named by address, and there are no
 subsystem strings in `.rdata` (zero hits for `shadow`, `lighting`, `decal`,
 `texture`). So the decompile answers *"what does the code at address X do"*, not
-*"where is feature Y"*. See [navigability.md](navigability.md) for what that
-means in practice — including why, for **graphics**, larp's 88 hand-written
-replacement `.hlsl` sources are often a better index than symbol-free C.
+*"where is feature Y"* — that gap is now bridged by [feature-index.md](feature-index.md),
+which joins larp's 86 hand-written replacement `.hlsl` headers to the title's
+string-named feature registry. See [navigability.md](navigability.md) for what
+that means in practice.
 
 ## The organized picture (one paragraph)
 
@@ -63,6 +64,7 @@ and its replacement shaders are cross-referenced to the addresses below.
 |---|---|
 | [naming-ledger.md](naming-ledger.md) | **the flat index** — every resolved function & global (129 symbols: 111 fns + 18 globals), grouped by all 13 subsystems, each with a one-line purpose and `observed`/`inferred` confidence. The single source of truth for names. |
 | [named-symbols.tsv](named-symbols.tsv) | the same registry as **machine-readable TSV** (address, name, kind, subsystem, purpose, confidence) — for tooling, joins against your own decompile, and Ghidra import. Regenerate after ledger edits: `python3 tools/ledger_to_tsv.py`. |
+| [feature-index.md](feature-index.md) | **"where is feature Y"** — joins larp's 86 replacement-shader headers (program names, prose, table offsets) to the title's string-named feature registry (209 features across two lookup functions), with per-feature addresses. Token-overlap join, marked `inferred`; machine-readable: `feature-index-larp.tsv` + `feature-index-title.tsv`. Regenerate: `python3 tools/feature_index.py`. |
 | [tools/ghidra_apply_names.py](../../tools/ghidra_apply_names.py) | GhidraScript that **applies the registry to your own decompile** — renames `FUN_*`, creates missing functions, labels globals; never clobbers names you already set. |
 | [navigability.md](navigability.md) | what the decompile **can and cannot** answer; when to use it vs larp's replacement sources. |
 
@@ -117,10 +119,10 @@ Coarser than the focus docs; useful for structure without names.
   are named at the *hub* level (all 13 subsystems covered). Deeper per-function naming has
   diminishing returns for the FPS goal; the ledger grows as specific addresses
   come up from logs/crashes/hooks.
-- **Feature→address mapping is indirect** because the binary is symbol-free. The
-  practical graphics index is larp's replacement `.hlsl` sources (see
-  [navigability.md](navigability.md)); the decompile is the right tool for tracing a
-  *specific* address already identified from a log, crash, or hooked call site.
+- **Feature→address mapping** was indirect because the binary is symbol-free; it is
+  now built as [feature-index.md](feature-index.md) (larp HLSL headers × title string
+  registry → addresses, `inferred` join). The decompile remains the right tool for
+  tracing a *specific* address already identified from a log, crash, or hooked call site.
 - **TTPF pixel decoding** is tracked separately under
   [../formats/ttpf-spec.md](../formats/ttpf-spec.md) (spec merged; pixels still open).
 

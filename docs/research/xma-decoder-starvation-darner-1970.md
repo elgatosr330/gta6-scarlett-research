@@ -10,7 +10,7 @@ Found by reviewing how the other ports handle audio.
 
 ## darner's issue #1970
 
-`/home/cj/tools/darner-ref/crates/darner-hle/src/modules/audio.rs:909-917`:
+`~/tools/darner-ref/crates/darner-hle/src/modules/audio.rs:909-917`:
 
 > Starts the decoding thread on the first enabled voice... The thread runs at
 > `DARNER_XMA_PRIORITY=<-2..2>` (not given: above normal). The GPU's helper and
@@ -106,7 +106,7 @@ Measured 2026-12-05:
 ```
 ulimit -Se / -He        -> 0 / 0
 /proc/self/limits       -> Max nice priority   0   0
-id -nG                  -> cj wheel video        (NOT @gamemode)
+id -nG                  -> <user> wheel video        (NOT @gamemode)
 ```
 
 wineserver gates its only `setpriority()` call on `RLIMIT_NICE`: it computes
@@ -132,7 +132,7 @@ This also explains a trap worth remembering: `runtime.rs:294` logs `set=true`
 for `SetPriorityClass` while applying no change. A success return from a Windows
 priority API under Wine means nothing.
 
-To make this family testable at all, `cj` would have to join `@gamemode`
+To make this family testable at all, `<user>` would have to join `@gamemode`
 (`/etc/security/limits.d/10-gamemode.conf`: `@gamemode - nice -10`), re-login,
 and wineserver would have to print *"Using setpriority to control niceness in
 the [-10,10] range"*. Until then, do not spend a playthrough on a priority A/B.
@@ -190,6 +190,6 @@ Method note worth keeping: mingw at `~/tools/mingw64` is **incomplete** (no
 ```
 
 clang-cl drives `link.exe` by default, so compile and link must be separate
-steps. The Flatpak wine wrapper only mounts `/home/cj/Documents`,
-`/home/cj/tools/mandy/scripts` and `/home/cj/.local/share/leonida`, so a test
+steps. The Flatpak wine wrapper only mounts `~/Documents`,
+`~/tools/mandy/scripts` and `~/.local/share/leonida`, so a test
 binary must live under one of those or Wine cannot open it.

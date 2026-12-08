@@ -1,0 +1,210 @@
+feature	registry	addr_count	addrs
+AnimImgFilter	lookup	1	141d5c4e0
+BilateralGrid	lookup	2	145a58870; 145a58970
+Bloom	lookup	1	141df8210
+BlurFilters	lookup	1	141cb65a0
+BlurredEdges	lookup	2	141505dd0; 145765c70
+ColorPicker	lookup	1	140cbc0f0
+ContourMode	lookup	1	1415dd770
+Coronas	lookup	1	145c41940
+DistantObjects	lookup	1	145bc00e0
+EntityCoarseVoxelization	lookup	1	140cbd670
+EntityMask	lookup	2	140cc0550; 141fb3f90
+FSRCreateMasks	lookup	1	1428ef1d0
+FoamTrails	lookup	1	1415e4ee0
+FocusModeTrail	lookup	1	1415e0000
+FreezeFrame	lookup	1	141d17140
+GpuParticleCollision	lookup	1	141af3ba0
+GpuParticleEmit	lookup	1	141af3ba0
+GpuParticleSort	lookup	1	141af3ba0
+GpuParticleUpdate	lookup	1	141af3ba0
+HeatHaze	lookup	1	141505f10
+InstanceCulling	lookup	1	145700770
+LocalExposure	lookup	1	145a588f0
+Mosaic	lookup	2	141505be0; 145765c80
+OceanWaveSim	lookup	1	141fe2d90
+PlaneTrails	lookup	1	1415e6da0
+ScreenTrail	lookup	2	141505cd0; 145765c90
+TelescopicSight	lookup	1	1415065a0
+TemporalAA	lookup	1	142902a30
+TrailIntersect	lookup	2	141e09be0; 1429085c0
+TurbulentDisplace	lookup	1	141e0e830
+VRSImage	lookup	1	145787800
+WindNew	lookup	1	14236dd60
+alphaOit_draw	pass	2	1456fdc70; 1457097e0
+alphaOit_fire_draw	pass	3	1456fdc70; 1457097e0; 145bcf040
+alphaPrepassSpatter_draw	pass	3	1415e2a60; 1456fdc70; 1457097e0
+alphaPrepassSpatter_vehicleglass_backface_draw	pass	3	140cc69e0; 1456fdc70; 1457097e0
+alphaPrepassSpatterdecal_draw	pass	1	1415e2a60
+alphaPrepassSpatterfire_draw	pass	2	1456fdc70; 1457097e0
+alphaPrepassSpatterfire_vehicleglass_backface_draw	pass	2	1456fdc70; 1457097e0
+alphaPrepass_draw	pass	3	1415e2a60; 1456fdc70; 1457097e0
+alphaPrepass_vehicleglass_backface_draw	pass	3	140cc69e0; 1456fdc70; 1457097e0
+alphaPrepassdecal_draw	pass	1	1415e2a60
+alphaPrepassfire_draw	pass	3	1456fdc70; 1457097e0; 145bcf0f0
+alphaPrepassfire_vehicleglass_backface_draw	pass	2	1456fdc70; 1457097e0
+alphaResolve	lookup	1	140cc69e0
+alphaTransmissionSpatter_draw	pass	3	1415e2a60; 1456fdc70; 1457097e0
+alphaTransmissionSpatter_vehicleglass_backface_draw	pass	3	140cc69e0; 1456fdc70; 1457097e0
+alphaTransmissionSpatterdecal_draw	pass	1	1415e2a60
+alphaTransmissionSpatterfire_draw	pass	2	1456fdc70; 1457097e0
+alphaTransmissionSpatterfire_vehicleglass_backface_draw	pass	2	1456fdc70; 1457097e0
+alphaTransmission_draw	pass	3	1415e2a60; 1456fdc70; 1457097e0
+alphaTransmission_vehicleglass_backface_draw	pass	3	140cc69e0; 1456fdc70; 1457097e0
+alphaTransmissiondecal_draw	pass	1	1415e2a60
+alphaTransmissionfire_draw	pass	3	1456fdc70; 1457097e0; 145bcf0f0
+alphaTransmissionfire_vehicleglass_backface_draw	pass	2	1456fdc70; 1457097e0
+ambient_map	lookup	1	1415dfb80
+avgLuminanceCompute	lookup	1	141dc9460
+billboard_nobump	lookup	1	140cc89c0
+bink_script_utils	lookup	1	14577fad0
+bvh_skinning	lookup	1	140cc5160
+bvh_skinning_smh	lookup	1	140cc5160
+cable	lookup	3	141ee1200; 14570a160; 145a9b5b0
+cascadeshadows_classify	lookup	1	145a8c1f0
+cascadeshadows_processing	lookup	1	140cc1f50
+cascadeshadows_rendering	lookup	1	140cc1f50
+compute_graph_ops	lookup	1	14570c130
+deadEyeTargets	lookup	1	141d85a70
+decal_draw	pass	1	1415e2a60
+decoration	lookup	1	145bb7b40
+decoration_blend	lookup	1	141dbd870
+deepsurface_grassflatten_uav_draw	pass	1	140ccb860
+deepsurface_pxm_uav_draw	pass	1	140ccb860
+deepsurface_uav_draw	pass	1	140ccb860
+deferred2gbuff2pass_draw	pass	3	1456fdc70; 1457097e0; 145d5cfa0
+deferred2gbuff_draw	pass	3	1456fdc70; 1457097e0; 145d5cfa0
+deferred2gbufffire2pass_draw	pass	3	1456fdc70; 1457097e0; 145bcf040
+deferred2gbufffire_draw	pass	3	1456fdc70; 1457097e0; 145bcf040
+deferred_cube	lookup	1	1457045d0
+deferred_draw	pass	1	145a2bfd0
+deferred_lighting	lookup	2	14036b6e0; 140cbd110
+deferred_mirror	lookup	1	145b68c50
+deferred_studio_shot	lookup	1	1456ff000
+deferred_tiled	lookup	1	140cc32e0
+deferred_to_gbuffer_fill	lookup	1	145d5cfa0
+deferred_volume	lookup	1	140cbd110
+deferredalphaclipfire_draw	pass	1	145bcf040
+deferredcustom_draw	pass	1	145a2bfd0
+deferredpacked_draw	pass	1	145a2bfd0
+deferreduvspace_draw	pass	1	141dbd870
+depth_draw	pass	3	141b1b710; 14247af60; 145cdf040
+depth_pyramid	lookup	1	1456ffe70
+depthonly_draw	pass	1	145c0c5f0
+draw	pass	5	1415e2a60; 14247af60; 1456fdc70; 1457097e0; 145b665e0
+fireVolumes	lookup	1	145bc8970
+fire_backface_draw	pass	1	145bcf0f0
+fire_draw	pass	4	1456fdc70; 1457097e0; 145bcf040; 145bcf0f0
+fire_vehicleglass_backface_draw	pass	2	1456fdc70; 1457097e0
+firevbuffer	lookup	1	1415e2480
+firevbuffer_emissive	lookup	1	1415e2480
+hair_resolve	lookup	2	1457021d0; 145708100
+height_buffer_offset	lookup	1	140cbd110
+im	lookup	15	140cc01c0; 140cc0550; 140cc6200; 1415e1470; 141760d20; 1433a5fa0; 1433a6560; 1433a76c0; 14374f390; 1456fef40; 145705e70; 145b1b510; 145bff3a0; 145cb5310; 145cd4f60
+indirect_diffuse_lighting	lookup	1	140cc4b00
+indirect_light_probes	lookup	1	145708f50
+instance_rotation_fixup	lookup	1	140cc5160
+ld_draw	pass	3	1456fdc70; 1457097e0; 14570a160
+ldfire_draw	pass	3	1456fdc70; 1457097e0; 145bcf040
+lens_flares	lookup	2	141c542f0; 1428f5dd0
+lod_lights	lookup	1	141dc58a0
+meshlet_culling	lookup	1	145b03cb0
+minimap	lookup	1	141b1b710
+minimap_hd_buildings	lookup	1	145b3e600
+minimap_interior	lookup	1	141b1b710
+octaslod_draw	pass	2	1456fdc70; 1457097e0
+octaslodfire_draw	pass	3	1456fdc70; 1457097e0; 145bcf040
+octaslodrez_draw	pass	2	1456fdc70; 1457097e0
+octaslodrezfire_draw	pass	3	1456fdc70; 1457097e0; 145bcf040
+octaslodwind_draw	pass	2	1456fdc70; 1457097e0
+octaslodwindfire_draw	pass	3	1456fdc70; 1457097e0; 145bcf040
+octaslodwindrez_draw	pass	2	1456fdc70; 1457097e0
+octaslodwindrezfire_draw	pass	3	1456fdc70; 1457097e0; 145bcf040
+ped_skin_processing	lookup	1	1427cc700
+ped_skinning_cs	lookup	1	1427c0400
+ped_standard_head_cs	lookup	2	1456fdc90; 145703c70
+postfx	lookup	1	1415060c0
+postfx_aces	lookup	2	145b06a90; 145b06aa0
+postfx_footage	lookup	1	1412b8cf0
+postfx_lut	lookup	1	141f8dce0
+postfx_splines	lookup	1	145aeaf00
+prefilter_env_map	lookup	1	1457042b0
+ptx_prerender	lookup	2	1457855d0; 145789e60
+puddleDetectCS	lookup	1	1457010f0
+qr_code	lookup	1	141c99740
+radar	lookup	3	1415ddb40; 1415e1470; 1415e1aa0
+rope_standard	lookup	3	141ee1200; 14570a160; 145766d30
+rtdirectionalshadows	lookup	1	145c068c0
+scattering_transmittance_system	lookup	1	14200ae70
+shader_binning_utils	lookup	1	140cc5160
+shadowmask	lookup	1	140cbd110
+shadtexture_ld_draw	pass	2	1456fdc70; 1457097e0
+shadtexture_ldfire_draw	pass	3	1456fdc70; 1457097e0; 145bcf040
+shadtexture_wdcascade_draw	pass	2	1456fdc70; 1457097e0
+shadtexture_wdcascadefire_draw	pass	3	1456fdc70; 1457097e0; 145bcf040
+silhouettelayer	lookup	1	1425e53b0
+sky_dome	lookup	1	1415e95c0
+sky_scattering	lookup	1	145d53b30
+sky_system	lookup	1	1415e95c0
+smh_accessory	lookup	1	1456ff290
+smh_modify	lookup	1	14570b840
+sr_denoising	lookup	1	140ccc430
+sr_tracing	lookup	1	140ccc430
+standard_emissive_lightmap	lookup	1	145b665e0
+standard_emissive_lightmap_v2	lookup	1	145b665e0
+standard_rdp_base	lookup	1	141eb9fd0
+standard_vehicle_2lyr_compute	lookup	2	140cc3e90; 1456fdc50
+standard_vehicle_glass_crack	lookup	1	1432b5e50
+subsurfacescatter	lookup	1	145704e30
+taa_utilities	lookup	1	140febd50
+terrain_geometry	lookup	1	145d43460
+terrain_indirection_texture	lookup	1	145d43620
+terrain_virtual_texture	lookup	1	1432860d0
+tess_draw	pass	1	14247af60
+tiled_lighting	lookup	1	140cbd110
+tiled_lighting_global_glints	lookup	1	140cbd110
+tiled_lighting_standard	lookup	1	140cbd110
+tiled_lighting_underwater	lookup	1	140cbd110
+tiled_lighting_wetness	lookup	1	140cbd110
+uiMap	lookup	3	141b1b710; 14226c250; 145b6a9a0
+uimap	lookup	1	145846f20
+unlit_draw	pass	4	14247af60; 14570a160; 145766d30; 145c6ce50
+vehicle_deform	lookup	2	140cbf1f0; 1456fdc40
+vehicleglass_backface_draw	pass	3	140cc69e0; 1456fdc70; 1457097e0
+vfx_decal_standard_new	lookup	1	1415e82b0
+vfx_lightningStrike	lookup	1	1457838d0
+vfx_proj_decal_hit_detection	lookup	1	14041bb90
+vfx_proj_decal_trail	lookup	1	14041bb90
+vfx_proj_decal_vbuffer	lookup	1	14041bb90
+vfx_trail	lookup	1	14577b6d0
+vfx_triangleClip	lookup	1	1415e91e0
+vfx_vegetation	lookup	1	1415dd5d0
+vfx_volumeNodensity	lookup	1	145d53aa0
+vfxvbuffer_draw	pass	2	145779a10; 145bcf0f0
+vfxvbufferalphaclip_draw	pass	2	145779a10; 145bcf0f0
+visibility_buffer	lookup	1	141dfeba0
+volume_atlas_utils	lookup	1	14045ef10
+water	lookup	1	1426205c0
+waterTex	lookup	1	1426205c0
+water_bucket	lookup	2	141d206f0; 141d20ea0
+water_clip_fx	lookup	1	142913dd0
+water_combined_reflections	lookup	2	145bf97a0; 145bf97b0
+water_compressed_simulation_rendertarget	lookup	1	141e490f0
+water_draw	pass	2	141b1b710; 145cdf040
+water_hierarchical_transmittance_occluders	lookup	1	145a29fd0
+water_interaction_foam	lookup	1	141df6f90
+water_micro_geom	lookup	2	141b78930; 141d206f0
+water_micro_geom_distance_texture	lookup	1	145cd74f0
+water_micro_geom_renderer	lookup	2	145c408a0; 145cd69b0
+water_pool	lookup	2	141d206f0; 141d20ea0
+water_river_flow_tile_cache	lookup	1	145c396d0
+water_shading	lookup	1	145874dd0
+water_shading_surface_detail	lookup	1	141b78930
+water_tessellation_surface_primitives	lookup	1	141fb6180
+water_underwater_mask	lookup	1	1429141e0
+water_underwater_mask_mesh_helper	lookup	1	145cd6f20
+water_vehicle_related	lookup	1	141d4f270
+wdcascade_draw	pass	2	1456fdc70; 1457097e0
+wdcascadefire_draw	pass	3	1456fdc70; 1457097e0; 145bcf040
+weathering	lookup	2	140cc7900; 145d5d3d0
+weatherparticle	lookup	1	1415ee090

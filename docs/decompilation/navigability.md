@@ -1,6 +1,7 @@
 # What the decompilation can and cannot answer (2026-12-08)
 
-Measured against `/home/cj/Documents/Grand Theft Auto VI/GTA 6 Decompilation`.
+Measured against the local decompile corpus (`GTA 6 Decompilation/work/`, a
+sibling folder — never committed).
 
 ## Scale
 
@@ -34,7 +35,7 @@ feature Y"*.
 The practical index into the title's renderer is **not** the decompile. It is
 larp's own replacement sources:
 
-    ~/tools/CNF-larp/shaders/replace/<hash>.<stage>.hlsl   (88 files)
+    <larp-checkout>/shaders/replace/<hash>.<stage>.hlsl    (86 files)
 
 Each begins with a prose header naming the console program and describing
 exactly what it reads and writes, down to table offsets, e.g.
@@ -63,3 +64,13 @@ That is a far better description of the renderer than symbol-free C, and
 
 **Workflow:** go name -> hash -> HLSL header -> table offsets -> *then* the
 decompile for the call sites that touch those offsets. Not the reverse.
+
+**Implemented (2026-12-09):** this workflow is now a generated index —
+[feature-index.md](feature-index.md) joins all 86 replacement-shader headers to
+the title's string-named feature registry (209 features across `FUN_141adcc20` /
+`FUN_1415f2230`) with per-feature addresses, plus the table offsets each header
+names. Machine-readable: `feature-index-larp.tsv`, `feature-index-title.tsv`.
+Regenerate: `python3 tools/feature_index.py [larp-checkout] [decomp-corpus]`.
+The join is token overlap on names (`inferred`): the 16-hex console shader hashes
+do not appear anywhere in the decompile (full-corpus grep, zero hits), so names
+are the only bridge.

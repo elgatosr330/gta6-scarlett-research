@@ -9,7 +9,7 @@ The `.cargo/config.toml` in `~/tools/mandy/d3d12/` is configured for:
 ```toml
 [target.x86_64-pc-windows-msvc]
 linker = "lld-link"
-rustflags = ["-C", "link-args=/winsysroot:/home/cj/.local/share/xwin-sdk"]
+rustflags = ["-C", "link-args=/winsysroot:~/.local/share/xwin-sdk"]
 ```
 
 This requires:

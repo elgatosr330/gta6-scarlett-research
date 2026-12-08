@@ -22,8 +22,8 @@
 set -u
 export LEONIDA_DSTORAGE_TRACE=2
 # MUST live under a path the Flatpak sandbox mounts. binwrap/wine passes only
-# --filesystem=/home/cj/Documents, /home/cj/tools/mandy/scripts and
-# /home/cj/.local/share/leonida, so a path under ~/leonida-tools is invisible to
+# --filesystem=~/Documents, ~/tools/mandy/scripts and
+# ~/.local/share/leonida, so a path under ~/leonida-tools is invisible to
 # the game and the log is silently never created. (Same trap as the Sleep(1)
 # timer test on 2026-12-05.)
 export LEONIDA_DSTORAGE_LOG="$HOME/.local/share/leonida/stream_log.tsv"
