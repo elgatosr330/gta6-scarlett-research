@@ -36,7 +36,8 @@ d0b40cebdf5c	gen_copy16_out
 3d5a05b76587	gen_zero128
 cf843f63879d	gen_null_test
 6faabef8ccbb	gen_store_return
-d25e9062d5b2	gen_guarded_call7a1965491cf9	gen_cond_call_wrapper2
+d25e9062d5b2	gen_guarded_call
+7a1965491cf9	gen_cond_call_wrapper2
 2e2b24fa357d	gen_cond_call_wrapper1
 1aead3414628	gen_state_compare_outparam
 758ab2ebeba5	gen_state_compare_outparam_earlyret
@@ -51,3 +52,13 @@ cef6d323c819	gen_field_load_guarded32
 8db6c55041c4	gen_call_guarded_field_arg
 06a3bab6a60a	gen_const_return
 b22f3087afb8	gen_vtable_init_vcall
+145b00ee1911	gen_array_visitor_begin_end
+f5acc5764a24	gen_global_state_set2
+397972f8de04	gen_field_null_branch_dispatch
+292f3a80a129	gen_vtable_init_color
+2e2460859daa	gen_field_guarded_call
+4e59eea09d4a	gen_alloc_vtable_init
+7430e875b786	gen_getter_guarded_pair
+92dec0103d79	gen_alloc_init_forward
+477ee0ccd5ba	gen_cond_result_select
+aad6ada0e163	gen_array_visitor_earlyret
