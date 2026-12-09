@@ -36,6 +36,15 @@ address	name	kind	subsystem	purpose	confidence	source
 0x141cf0cb0	arena_register_subregions	fn	Memory — paged / write-combined arena (observed this session + wc-heap doc)	registers sub-regions with growing strides (`8, 0x10, 0x18, 0x20, …`)	observed	naming-ledger.md
 0x141d14170	uma_general_heap_ctor	fn	Memory — paged / write-combined arena (observed this session + wc-heap doc)	heap-table entries 4/5 class; ~0x12xx-byte state object, constant `1000` at +0x127c → general heap	observed	naming-ledger.md
 0x14221a4e0	uma_arena_atexit	fn	Memory — paged / write-combined arena (observed this session + wc-heap doc)	`atexit` handler for the free-list chain	observed	naming-ledger.md
+0x140003ab0	xmem_free	fn	Memory — XMem free path (observed, 2026-12-08)	global free/release entry; 31,513 callers; owns?-query via vtable+0xC8, free via vtable+0x10; aborts on orphan pointer	observed	naming-ledger.md
+0x140093420	xmem_arena_free_vcall	fn	Memory — XMem free path (observed, 2026-12-08)	dispatches arena vtable slot 2 (+0x10) = free-pointer virtual	observed	naming-ledger.md
+0x1455aa450	xmem_arena_list_init	fn	Memory — XMem free path (observed, 2026-12-08)	lazy-init of global arena list head `DAT_1471bf920`	observed	naming-ledger.md
+0x14005a140	xmem_arena_list_begin	fn	Memory — XMem free path (observed, 2026-12-08)	iterator init for the arena list walk (TLS-gated)	observed	naming-ledger.md
+0x14005a120	xmem_arena_list_advance	fn	Memory — XMem free path (observed, 2026-12-08)	iterator cleanup/advance for the arena list walk	observed	naming-ledger.md
+DAT_1471bf920	g_xmem_arena_list_head	global	Memory — XMem free path (observed, 2026-12-08)	global arena intrusive-list head (circular, sentinel -1)	observed	naming-ledger.md
+DAT_149e1dac0	g_xmem_static_range_a	global	Memory — XMem free path (observed, 2026-12-08)	static memory range A (base) checked by `xmem_free`	observed	naming-ledger.md
+DAT_149e1dac8	g_xmem_static_range_size	global	Memory — XMem free path (observed, 2026-12-08)	size of the static ranges checked by `xmem_free`	observed	naming-ledger.md
+DAT_149e1dad0	g_xmem_static_range_b	global	Memory — XMem free path (observed, 2026-12-08)	static memory range B (base) checked by `xmem_free`	observed	naming-ledger.md
 0x144fc99c0	uma_arena_table_get	fn	Memory — general heap / streaming-refresh consumers (observed, from streaming-refresh-consumers.md)	the arena-table accessor: `(&DAT_14aad45b8)[index*9 + field]`; ~1,600 call sites across all slots; pure index, no callee	observed	naming-ledger.md
 0x144fac3c0	uma_arena_alloc_guarded	fn	Memory — general heap / streaming-refresh consumers (observed, from streaming-refresh-consumers.md)	**get-or-allocate**: virtual getter first (`alloc_ctx_virtual_get`); if null and size≠0, state-gate on `*(arena+0x18)`, then delegate to `uma_arena_alloc_worker`; returns cached pointer on repeat (251 callers)	observed	naming-ledger.md
 0x140104070	alloc_ctx_virtual_get	fn	Memory — general heap / streaming-refresh consumers (observed, from streaming-refresh-consumers.md)	the "do we already have this buffer?" query: single vtable[0] call when `param_2 != 0`, else 0	observed	naming-ledger.md
@@ -117,6 +126,12 @@ address	name	kind	subsystem	purpose	confidence	source
 0x1410f2eb0	chunklist_loader	fn	World streaming (chunk/region/cell LOD)	config-driven chunklist loader (`%s%s/config/chunklist.txt`)	observed	naming-ledger.md
 0x143dc4780	region_code_manager	fn	World streaming (chunk/region/cell LOD)	region-code manager (`regioncode`, out-degree 19)	observed	naming-ledger.md
 0x1447d1140	cell_size_config	fn	World streaming (chunk/region/cell LOD)	grid cell-size config (`cellsizex:`, `cellsizey:`)	observed	naming-ledger.md
+0x140c884b0	module_create	fn	Module registration system — COM-style module/type dispatch (structural discovery, 2026-12-08)	allocates a 0x80-byte module object (`module_alloc`), inits it, stores the dispatch descriptor at +0x40, copies type id slot+0x14→obj+0x70, registers it, hash-inserts into the global registry, writes the object ptr back through the caller's static slot	observed	naming-ledger.md
+0x1403aa8f0	module_set_callbacks	fn	Module registration system — COM-style module/type dispatch (structural discovery, 2026-12-08)	sets 3 callback slots on a module object (+0x30, +0x38, +0x48) and ORs flag bit 0x10 into the byte at +0x78	observed	naming-ledger.md
+0x140c88700	module_register	fn	Module registration system — COM-style module/type dispatch (structural discovery, 2026-12-08)	copies module id from slot+0x10→obj+0x68; walks/links type descriptors via `FUN_14405d400/420/450`; TLS on-demand init	observed	naming-ledger.md
+0x140c885d0	module_notify	fn	Module registration system — COM-style module/type dispatch (structural discovery, 2026-12-08)	open-addressing hash insert into the registry (multiply-xor finalizer `*-0x7a143595`, `*-0x3d4d51cb`; load factor 75% = `count*0x4b/100`; doubles via `FUN_140c888d0`); key = module id	observed	naming-ledger.md
+0x140c88520	module_init	fn	Module registration system — COM-style module/type dispatch (structural discovery, 2026-12-08)	sets the module's **vtable** to `PTR_FUN_14659e650` (16+ slots → COM-style object), zeroes fields, installs default no-op handlers `FUN_140004810` at +0x30/+0x40, sets +0x7a=0xffff; called by `module_create`	observed	naming-ledger.md
+0x1404284e0	module_post_create_hook	fn	Module registration system — COM-style module/type dispatch (structural discovery, 2026-12-08)	thin wrapper → `FUN_140428500` (sets obj+8=arg2, obj+0x6c=0); **13,925 callers** — the most common post-`module_create` setup step	observed	naming-ledger.md
 0x140004b40	spinlock_enter_reentrant	fn	Locks / low-level helpers (observed)	acquire: if owner==current thread (TLS-cached id) just bump recursion@+8; else spin-claim (`owner<<32\	1`) and yield via `FUN_144f4b620` when contended	naming-ledger.md
 0x144d9dab0	spinlock_leave_reentrant	fn	Locks / low-level helpers (observed)	release: decrement recursion@+8; on 0, spin-release the owner word and wake one waiter via `FUN_1400062d0`	observed	naming-ledger.md
 0x144f4b620	spinlock_yield	fn	Locks / low-level helpers (observed)	contention back-off called from `spinlock_enter_reentrant` (likely `SwitchToThread`/`Sleep`)	inferred	naming-ledger.md
@@ -135,6 +150,20 @@ address	name	kind	subsystem	purpose	confidence	source
 0x1443a53a0	module_registry_iterate_a	fn	Generated code families — TLS context guard (data-ref clustering, 2026-12-08)	walks registry array; TLS on-demand init	observed	naming-ledger.md
 0x1443a6b40	module_registry_iterate_b	fn	Generated code families — TLS context guard (data-ref clustering, 2026-12-08)	walks registry array	observed	naming-ledger.md
 0x1443afc30	module_registry_iterate_c	fn	Generated code families — TLS context guard (data-ref clustering, 2026-12-08)	walks registry array	observed	naming-ledger.md
+0x144da28f0	handle_state_test_eq2	fn	Handle-state table family — `DAT_147c331c8` (data-ref census, 2026-12-08)	`(t & 3) == 2`; the hot validity test (1,604 callers)	observed	naming-ledger.md
+0x144e238f0	handle_state_get_bit1	fn	Handle-state table family — `DAT_147c331c8` (data-ref census, 2026-12-08)	`(t & 2) >> 1`; hot bit-1 read (1,502 callers)	observed	naming-ledger.md
+0x143855c40	handle_state_get_bit1_guarded	fn	Handle-state table family — `DAT_147c331c8` (data-ref census, 2026-12-08)	bit-1 read with a caller-specific early-out (`arg3==8 && arg2==2 → 0`)	observed	naming-ledger.md
+0x142db3b00	handle_state_set_bit0	fn	Handle-state table family — `DAT_147c331c8` (data-ref census, 2026-12-08)	`t = (t & 0xFE) \	(arg & 1)`	naming-ledger.md
+0x1456f0cd0	handle_state_set_bit1	fn	Handle-state table family — `DAT_147c331c8` (data-ref census, 2026-12-08)	`t = (arg * 2) \	(t & 0xFD)`	naming-ledger.md
+0x14094d4f0	handle_state_clear_pair	fn	Handle-state table family — `DAT_147c331c8` (data-ref census, 2026-12-08)	zeroes the primary **and** companion table at handle `h`	observed	naming-ledger.md
+0x142d756f0	handle_table_destroy	fn	Handle-state table family — `DAT_147c331c8` (data-ref census, 2026-12-08)	frees the table, clears `DAT_147c331c0/c4/c8`	observed	naming-ledger.md
+0x142db2cc0	handle_table_construct	fn	Handle-state table family — `DAT_147c331c8` (data-ref census, 2026-12-08)	17,250 B unrolled initializer	observed	naming-ledger.md
+0x145b53d90	dirty_region_register	fn	Dirty-page tracker — the game's own write-tracking over its XMem region (data-ref clustering, 2026-12-08)	calls `FUN_141d6e620` (XMem virtual-memory configure), stores committed base in `DAT_14abce178`, computes page counts, allocates byte bitmap	observed	naming-ledger.md
+0x145b53ba0	dirty_tracker_subsystem_init	fn	Dirty-page tracker — the game's own write-tracking over its XMem region (data-ref clustering, 2026-12-08)	registrar → tracker init → `_DAT_1498c1xxx` descriptor table + 2 fn ptrs	observed	naming-ledger.md
+0x141d6e5c0	dirty_page_tracker_init	fn	Dirty-page tracker — the game's own write-tracking over its XMem region (data-ref clustering, 2026-12-08)	`DAT_14abce1f4 = 0x8000`; `memset(DAT_14abce1f8,0,0x8000)`; `DAT_14abce1e8 = base`	observed	naming-ledger.md
+0x143e1a850	dirty_region_unregister	fn	Dirty-page tracker — the game's own write-tracking over its XMem region (data-ref clustering, 2026-12-08)	`FUN_143e1a8b0(base,spare)`, zero block, free `DAT_14abce1b8`	observed	naming-ledger.md
+0x145efdf40	dirty_tracker_globals_reset	fn	Dirty-page tracker — the game's own write-tracking over its XMem region (data-ref clustering, 2026-12-08)	zeroes the block, sets defaults (`DAT_14abce1e4 = 1000`)	observed	naming-ledger.md
+DAT_14abcd240	g_module_registry	global	Globals (data symbols)	hash-table head for the COM-style module registry (open-addressing, 75% load); used by `module_notify`	observed	naming-ledger.md
 DAT_149ae9950	g_module_registry_array	global	Globals (data symbols)	pointer array of module descriptors; scanned by `module_index_lookup`	observed	naming-ledger.md
 DAT_149ae9958	g_module_registry_count	global	Globals (data symbols)	u64 count of module registry entries	observed	naming-ledger.md
 DAT_149ae9960	g_module_registry_capacity	global	Globals (data symbols)	capacity of the registry array	observed	naming-ledger.md
@@ -159,27 +188,5 @@ DAT_149ae8948	g_apu_stream_ring	global	Globals (data symbols)	pointer array for 
 DAT_149ae8930	g_apu_active_stream_count	global	Globals (data symbols)	active-stream count, LOCK/UNLOCK-decremented in `apu_process_frame`	observed	naming-ledger.md
 DAT_147444b30	general_heap_arena_obj	global	Globals (data symbols)	the `(0,5)` general-heap arena (heap 4, protect `0x22004`, not WC); dominant arena by call-site count	observed	naming-ledger.md
 DAT_14aad45b8	g_uma_arena_table	global	Globals (data symbols)	the UMA arena table indexed by `uma_arena_table_get` (stride 9 qwords)	observed	naming-ledger.md
-0x144da28f0	handle_state_test_eq2	fn	Handle lifecycle state machine	(t & 3) == 2; the hot validity test (1,604 callers)	observed	handle-state-table.md
-0x140605a00	handle_state_test_eq2	fn	Handle lifecycle state machine	byte-identical twin of 0x144da28f0 (4 callers)	observed	handle-state-table.md
-0x144e238f0	handle_state_get_bit1	fn	Handle lifecycle state machine	(t & 2) >> 1; hot bit-1 read (1,502 callers)	observed	handle-state-table.md
-0x140fdfc60	handle_state_get_bit1	fn	Handle lifecycle state machine	byte-identical twin of 0x144e238f0 (4 callers)	observed	handle-state-table.md
-0x143855c40	handle_state_get_bit1_guarded	fn	Handle lifecycle state machine	bit-1 read with caller-specific early-out (arg3==8 && arg2==2 -> 0)	observed	handle-state-table.md
-0x142db3b00	handle_state_set_bit0	fn	Handle lifecycle state machine	t = (t & 0xFE) | (arg & 1)	observed	handle-state-table.md
-0x1456f0cd0	handle_state_set_bit1	fn	Handle lifecycle state machine	t = (arg * 2) | (t & 0xFD)	observed	handle-state-table.md
-0x14094d4f0	handle_state_clear_pair	fn	Handle lifecycle state machine	zeroes primary and companion table at handle h	observed	handle-state-table.md
-0x142d756f0	handle_table_destroy	fn	Handle lifecycle state machine	frees the table, clears DAT_147c331c0/c4/c8	observed	handle-state-table.md
-0x142db2cc0	handle_table_construct	fn	Handle lifecycle state machine	17,250 B fully-unrolled initializer	observed	handle-state-table.md
-0x145b53d90	dirty_region_register	fn	Memory — dirty-page tracker	calls FUN_141d6e620 (XMem virtual-memory configure), stores committed base in DAT_14abce178, computes page counts, allocates byte bitmap	observed	naming-ledger.md
-0x145b53ba0	dirty_tracker_subsystem_init	fn	Memory — dirty-page tracker	registrar -> tracker init -> _DAT_1498c1xxx descriptor table + 2 fn ptrs	observed	naming-ledger.md
-0x141d6e5c0	dirty_page_tracker_init	fn	Memory — dirty-page tracker	DAT_14abce1f4=0x8000; memset(DAT_14abce1f8,0,0x8000); DAT_14abce1e8=base	observed	naming-ledger.md
-0x143dddee0	dirty_page_tracker_shutdown	fn	Memory — dirty-page tracker	zero counters, free bitmap (twin a)	observed	naming-ledger.md
-0x143e0a9c0	dirty_page_tracker_shutdown	fn	Memory — dirty-page tracker	zero counters, free bitmap (twin b, byte-identical)	observed	naming-ledger.md
-0x143e1a850	dirty_region_unregister	fn	Memory — dirty-page tracker	FUN_143e1a8b0(base,spare), zero block, free DAT_14abce1b8	observed	naming-ledger.md
-0x145efdf40	dirty_tracker_globals_reset	fn	Memory — dirty-page tracker	zeroes the block, sets defaults (DAT_14abce1e4=1000)	observed	naming-ledger.md
-0x1401c2850	dirty_bitmap_flush_a	fn	Memory — dirty-page tracker	iterates per-object dirty bitmap, processes entries (inferred from 2 samples)	inferred	naming-ledger.md
-0x1401c3050	dirty_bitmap_flush_b	fn	Memory — dirty-page tracker	iterates per-object dirty bitmap, processes entries (inferred from 2 samples)	inferred	naming-ledger.md
-0x140003ab0	xmem_free	fn	Memory — XMem free path (observed)	global free/release entry; 31513 callers; finds owning arena via vtable+0xC8 "owns?" query, frees via vtable+0x10; aborts (swi 3) if no arena claims the pointer	observed	naming-ledger.md
-0x140093420	xmem_arena_free_vcall	fn	Memory — XMem free path (observed)	dispatches arena vtable slot 2 (+0x10) = the arena's free-pointer virtual method	observed	naming-ledger.md
-0x1455aa450	xmem_arena_list_init	fn	Memory — XMem free path (observed)	lazy-init of the global arena intrusive-list head at DAT_1471bf920 (circular list, sentinel -1)	observed	naming-ledger.md
-0x14005a140	xmem_arena_list_begin	fn	Memory — XMem free path (observed)	iterator init for the arena linked-list walk (TLS-gated)	observed	naming-ledger.md
-0x14005a120	xmem_arena_list_advance	fn	Memory — XMem free path (observed)	iterator cleanup/advance for the arena list walk	observed	naming-ledger.md
+DAT_147c331c8	g_handle_state_table	global	Globals (data symbols)	base ptr to a byte-array 2-bit-state table indexed by handle `& 0x1ffff`; 10-accessor family	observed	naming-ledger.md
+DAT_147c331d8	g_handle_state_table_b	global	Globals (data symbols)	companion byte table cleared alongside `g_handle_state_table` by `handle_state_clear_pair`	observed	naming-ledger.md
